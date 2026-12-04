@@ -65,7 +65,9 @@ object RootProxyManager {
         val carrier = RootPrivacyPolicy.carrierInterfaces(context)
         val script = "set -e\n" + RootPrivacyPolicy.setup(
             context.applicationInfo.uid, perApp, bypass, selected, lanShare, carrier,
-            blockCapturedInternet = MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)
+            blockCapturedInternet = MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false),
+            protectDns = MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false),
+            validationUids = RootPrivacyPolicy.networkValidationUids(context)
         )
         return RootShell.runScript(context, "privacy_arm.sh", script).success
     }
@@ -171,6 +173,7 @@ object RootProxyManager {
         val carrierInterfaces = if (captureDeviceTraffic) RootPrivacyPolicy.carrierInterfaces(context) else emptyList()
         val egressGuard = captureDeviceTraffic && privacyGuardRequested()
         val strictEgress = MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)
+        val secureDns = captureDeviceTraffic && MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)
 
         val blockedUids = if (captureDeviceTraffic) {
             try {
@@ -188,7 +191,8 @@ object RootProxyManager {
         return buildString {
             appendLine("set -e")
             if (egressGuard) {
-                append(RootPrivacyPolicy.setup(appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, strictEgress))
+                append(RootPrivacyPolicy.setup(appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, strictEgress,
+                    protectDns = secureDns, validationUids = RootPrivacyPolicy.networkValidationUids(context)))
             }
             // Install explicit deny policy last at OUTPUT position 1 so it cannot be
             // overridden by a subsequent egress-guard return.
@@ -223,13 +227,13 @@ object RootProxyManager {
             appendLine("ip rule add fwmark $MARK table $TABLE priority $PRIORITY")
             // mark the device's own packets into the tun (Root mode only)
             if (captureDeviceTraffic) {
-                append(buildMangleMarking("iptables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, egressGuard))
+                append(buildMangleMarking("iptables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, secureDns))
                 // DNS DNAT: rewrite DNS queries destined for LAN/private resolvers to a
                 // public IP so the core's routing engine can resolve them via the configured
                 // remote DNS (dns-out) instead of falling through to a geoip:private → direct
                 // rule that sends the query back to the LAN resolver (ISP DNS poisoning /
                 // CDN mis-resolution). Mirrors the tethered-client DNAT in buildLanShareSetup.
-                append(buildDnsDnat("iptables", egressGuard))
+                append(buildDnsDnat("iptables", secureDns))
             }
             // optionally route hotspot / USB-tethered clients through the tun too
             if (lanShare) {
@@ -244,8 +248,8 @@ object RootProxyManager {
                     val optional = if (egressGuard) "" else " 2>/dev/null || true"
                     appendLine("ip -6 route replace default dev $TUN table $TABLE$optional")
                     appendLine("ip -6 rule add fwmark $MARK table $TABLE priority $PRIORITY$optional")
-                    append(buildMangleMarking("ip6tables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, egressGuard))
-                    append(buildDnsDnat("ip6tables", egressGuard))
+                    append(buildMangleMarking("ip6tables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, secureDns))
+                    append(buildDnsDnat("ip6tables", secureDns))
                 } else {
                     // v6 disabled: blackhole native v6 egress for the captured apps so they
                     // fall back to v4-through-proxy, matching what a v4-only VpnService does.
