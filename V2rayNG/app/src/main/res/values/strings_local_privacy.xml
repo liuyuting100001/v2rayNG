@@ -26,4 +26,13 @@
     <string name="local_privacy_root_unavailable">Root access unavailable</string>
     <string name="local_privacy_policy_title">Root privacy protection</string>
     <string name="local_privacy_policy_help">These controls apply to normal generated profiles in Root mode. Rules are removed on intentional disconnect.</string>
+    <string name="local_privacy_audit">Privacy audit</string>
+    <string name="local_privacy_audit_help">Offline literal SDK namespace matches are indicators, not proof of tracking. Native or obfuscated code may be missed.</string>
+    <string name="local_privacy_audit_classes">Classes inspected: %1$d</string>
+    <string name="local_privacy_audit_partial">Partial inspection — some APK content was unavailable or exceeded the scan limit.</string>
+    <string name="local_privacy_audit_trackers">Known SDK matches: %1$d</string>
+    <string name="local_privacy_audit_permissions">Requested permissions</string>
+    <string name="local_privacy_audit_granted">Granted</string>
+    <string name="local_privacy_audit_not_granted">Not granted</string>
+    <string name="local_privacy_audit_manage">Manage permissions</string>
 </resources>
