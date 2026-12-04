@@ -48,13 +48,39 @@ object RootProxyManager {
         "::1/128", "fe80::/10", "fc00::/7", "ff00::/8"
     )
 
+    fun privacyGuardRequested(): Boolean =
+        MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false) ||
+            MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)
+
+    /** Arm before the core starts, so startup failures do not silently open physical egress. */
+    fun armPrivacyGuard(context: Context): Boolean {
+        if (!privacyGuardRequested()) return true
+        val perApp = MmkvManager.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY)
+        val bypass = MmkvManager.decodeSettingsBool(AppConfig.PREF_BYPASS_APPS)
+        val selected = if (perApp) {
+            val packages = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)?.toList().orEmpty()
+            PackageUidResolver.packageNamesToUids(context, packages)
+        } else emptyList()
+        val lanShare = MmkvManager.decodeSettingsBool(AppConfig.PREF_ROOT_LAN_SHARING)
+        val carrier = RootPrivacyPolicy.carrierInterfaces(context)
+        val script = "set -e\n" + RootPrivacyPolicy.setup(
+            context.applicationInfo.uid, perApp, bypass, selected, lanShare, carrier,
+            blockCapturedInternet = MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)
+        )
+        return RootShell.runScript(context, "privacy_arm.sh", script).success
+    }
+
+    fun releasePrivacyGuard(context: Context): Boolean =
+        RootShell.runScript(context, "privacy_release.sh", RootAppFirewall.teardown() + RootPrivacyPolicy.teardown()).success
+
     fun start(context: Context): Boolean {
-        teardown(context)
+        val keepPrivacy = privacyGuardRequested()
+        teardown(context, keepPrivacy)
         val script = buildTun2socksSetup(context) ?: return false
         val result = RootShell.runScript(context, "setup_rules.sh", script)
         if (!result.success) {
             LogUtil.e(AppConfig.TAG, "RootProxyManager: setup failed, rolling back:\n${result.output}")
-            teardown(context)
+            teardown(context, keepPrivacy)
             return false
         }
         return true
@@ -81,13 +107,13 @@ object RootProxyManager {
     }
 
     /** Remove all rules and stop helper processes. Safe to call repeatedly. */
-    fun stop(context: Context) {
-        teardown(context)
-        LogUtil.i(AppConfig.TAG, "RootProxyManager: rules removed")
+    fun stop(context: Context, keepPrivacy: Boolean = false) {
+        teardown(context, keepPrivacy)
+        LogUtil.i(AppConfig.TAG, "RootProxyManager: routing removed; retained privacy rules=$keepPrivacy")
     }
 
-    private fun teardown(context: Context) {
-        RootShell.runScript(context, "teardown_rules.sh", buildTeardown(context))
+    private fun teardown(context: Context, keepPrivacy: Boolean = false) {
+        RootShell.runScript(context, "teardown_rules.sh", buildTeardown(context, keepPrivacy))
     }
 
     // --------------------------------------------------------------- TUN2SOCKS
@@ -143,8 +169,8 @@ object RootProxyManager {
         }
 
         val carrierInterfaces = if (captureDeviceTraffic) RootPrivacyPolicy.carrierInterfaces(context) else emptyList()
-        val egressGuard = captureDeviceTraffic &&
-            MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)
+        val egressGuard = captureDeviceTraffic && privacyGuardRequested()
+        val strictEgress = MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)
 
         val blockedUids = if (captureDeviceTraffic) {
             try {
@@ -162,7 +188,7 @@ object RootProxyManager {
         return buildString {
             appendLine("set -e")
             if (egressGuard) {
-                append(RootPrivacyPolicy.setup(appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces))
+                append(RootPrivacyPolicy.setup(appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, strictEgress))
             }
             // Install explicit deny policy last at OUTPUT position 1 so it cannot be
             // overridden by a subsequent egress-guard return.
@@ -542,14 +568,16 @@ object RootProxyManager {
 
     // ---------------------------------------------------------------- teardown
 
-    private fun buildTeardown(context: Context): String {
+    private fun buildTeardown(context: Context, keepPrivacy: Boolean): String {
         val runDir = File(context.filesDir, AppConfig.ROOT_RUNTIME_DIR)
         val pidFile = File(runDir, "tun2socks.pid").absolutePath
         val oomGuardPid = File(runDir, "oomguard.pid").absolutePath
         val corePid = Process.myPid()
         return buildString {
-            append(RootAppFirewall.teardown())
-            append(RootPrivacyPolicy.teardown())
+            if (!keepPrivacy) {
+                append(RootAppFirewall.teardown())
+                append(RootPrivacyPolicy.teardown())
+            }
             // mangle (TUN2SOCKS), both families
             for (cmd in listOf("iptables", "ip6tables")) {
                 appendLine("$cmd -t mangle -D OUTPUT -j $CHAIN 2>/dev/null || true")
