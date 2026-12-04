@@ -704,16 +704,16 @@ object CoreConfigManager {
     private fun configureRootModeDns(v2rayConfig: V2rayConfig) {
         if (!SettingsManager.isRootMode()) return
 
-        if (v2rayConfig.routing.rules.none { it.outboundTag == "dns-out" && it.port == "53" }) {
-            v2rayConfig.routing.rules.add(
-                0,
-                V2rayConfig.RoutingBean.RulesBean(
-                    inboundTag = arrayListOf("socks"),
-                    outboundTag = "dns-out",
-                    port = "53",
-                )
+        // A later or differently scoped DNS rule does not protect the root SOCKS inbound.
+        // Always put its dedicated rule before user IP/domain routing rules.
+        v2rayConfig.routing.rules.add(
+            0,
+            V2rayConfig.RoutingBean.RulesBean(
+                inboundTag = arrayListOf("socks"),
+                outboundTag = "dns-out",
+                port = "53",
             )
-        }
+        )
         if (v2rayConfig.outbounds.none { it.protocol == "dns" && it.tag == "dns-out" }) {
             v2rayConfig.outbounds.add(
                 V2rayConfig.OutboundBean(
