@@ -31,99 +31,178 @@ try {
     $libs = Join-Path $root 'V2rayNG\app\libs'
     New-Item -ItemType Directory -Force "$libs\arm64-v8a" | Out-Null
 
+    $cache = Join-Path $env:LOCALAPPDATA 'v2rayNG-LocalBuild'
+    New-Item -ItemType Directory -Force $cache | Out-Null
+    $refresh = $env:V2NG_CACHE_REFRESH -eq '1'
+    $prepareTimer = [Diagnostics.Stopwatch]::StartNew()
+    function File-Hash([string]$file) { (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash }
+    function Read-Metadata([string]$file) {
+        if (Test-Path $file) {
+            try { Get-Content -LiteralPath $file -Raw | ConvertFrom-Json } catch { $null }
+        }
+    }
+    function Save-Metadata([string]$file, $value) {
+        $value | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$file.partial" -Encoding UTF8
+        Move-Item -LiteralPath "$file.partial" -Destination $file -Force
+    }
+    function Is-Fresh([string]$file) {
+        (!$refresh) -and (Test-Path $file) -and ((Get-Item $file).LastWriteTimeUtc -gt [DateTime]::UtcNow.AddHours(-24))
+    }
+    function Publish-IfChanged([string]$temp, [string]$dest) {
+        if ((Test-Path $dest) -and ((File-Hash $temp) -eq (File-Hash $dest))) {
+            Remove-Item -LiteralPath $temp -Force
+        } else {
+            Move-Item -LiteralPath $temp -Destination $dest -Force
+        }
+    }
     function Get-ReleaseAsset($repo, $tag, $name, $dest) {
-        $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/tags/$tag"
+        $metadataPath = "$dest.release-cache.json"
+        $meta = Read-Metadata $metadataPath
+        $identity = "$repo/$tag/$name"
+        if ($meta -and $meta.identity -eq $identity -and (Is-Fresh $metadataPath) -and
+            (Test-Path $dest) -and ((File-Hash $dest) -eq $meta.sha256)) {
+            Write-Host "CACHE HIT release: $identity"
+            return
+        }
+        $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/tags/$tag" -TimeoutSec 45
         $asset = $release.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1
         if (!$asset) { throw "Asset $name not found for $repo $tag" }
-        if (!(Test-Path $dest) -or !(Test-Path "$dest.asset-id") -or (Get-Content "$dest.asset-id" -Raw).Trim() -ne "$($asset.id)") {
-            Invoke-WebRequest -UseBasicParsing $asset.browser_download_url -OutFile "$dest.partial"
-            Move-Item "$dest.partial" $dest -Force
-            Set-Content "$dest.asset-id" "$($asset.id)"
+        $expected = if ($asset.digest -and $asset.digest.StartsWith('sha256:')) { $asset.digest.Substring(7) } else { $null }
+        $verified = $false
+        if (Test-Path $dest) {
+            $actual = File-Hash $dest
+            $verified = ($expected -and $actual -eq $expected) -or
+                (!$expected -and $meta -and $meta.identity -eq $identity -and
+                    "$($meta.assetId)" -eq "$($asset.id)" -and $actual -eq $meta.sha256)
         }
-        if ($asset.digest -and $asset.digest.StartsWith('sha256:')) {
-            if ((Get-FileHash $dest -Algorithm SHA256).Hash -ne $asset.digest.Substring(7)) { throw "SHA256 mismatch: $name" }
+        if (!$verified) {
+            Invoke-WebRequest -UseBasicParsing $asset.browser_download_url -OutFile "$dest.partial" -TimeoutSec 180
+            $actual = File-Hash "$dest.partial"
+            if ($expected -and $actual -ne $expected) { throw "SHA256 mismatch: $name" }
+            if ((Get-Item "$dest.partial").Length -ne $asset.size) { throw "Size mismatch: $name" }
+            Publish-IfChanged "$dest.partial" $dest
         }
+        Save-Metadata $metadataPath @{ identity = $identity; assetId = "$($asset.id)"; sha256 = $actual }
+        Write-Host "Release verified: $identity"
     }
 
     Get-ReleaseAsset '2dust/AndroidLibXrayLite' $tag 'libv2ray.aar' "$libs\libv2ray.aar"
-    $cache = Join-Path $env:LOCALAPPDATA 'v2rayNG-LocalBuild'
-    New-Item -ItemType Directory -Force $cache | Out-Null
     $apk = Join-Path $cache 'upstream-2.4.4-arm64.apk'
+    $apkMeta = Read-Metadata "$apk.release-cache.json"
+    if ($apkMeta -and $apkMeta.identity -like '2dust/v2rayNG/v2.4.4/*') {
+        $apkTag = 'v2.4.4'
+    } else { $apkTag = '2.4.4' }
     try {
-        Get-ReleaseAsset '2dust/v2rayNG' '2.4.4' 'v2rayNG_2.4.4-fdroid_arm64-v8a.apk' $apk
+        Get-ReleaseAsset '2dust/v2rayNG' $apkTag 'v2rayNG_2.4.4-fdroid_arm64-v8a.apk' $apk
     } catch {
-        Get-ReleaseAsset '2dust/v2rayNG' 'v2.4.4' 'v2rayNG_2.4.4-fdroid_arm64-v8a.apk' $apk
+        $alternate = if ($apkTag -eq '2.4.4') { 'v2.4.4' } else { '2.4.4' }
+        Get-ReleaseAsset '2dust/v2rayNG' $alternate 'v2rayNG_2.4.4-fdroid_arm64-v8a.apk' $apk
     }
-    # Reuse the exact release's unmodified native HEV libraries. Kotlin-only development.
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zip = [IO.Compression.ZipFile]::OpenRead($apk)
-    try {
-        foreach ($name in @('libhevsockstun.so','libhev-socks5-tunnel.so')) {
-            $entry = $zip.GetEntry("lib/arm64-v8a/$name")
-            if (!$entry) { throw "Native dependency missing: $name" }
-            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, "$libs\arm64-v8a\$name", $true)
+    $nativeMetaPath = Join-Path $libs 'native-arm64-cache.json'
+    $nativeMeta = Read-Metadata $nativeMetaPath
+    $apkHash = File-Hash $apk
+    $nativeNames = @('libhevsockstun.so','libhev-socks5-tunnel.so')
+    $nativeValid = $nativeMeta -and $nativeMeta.apkSha256 -eq $apkHash
+    foreach ($name in $nativeNames) {
+        $dest = Join-Path "$libs\arm64-v8a" $name
+        if (!$nativeValid -or !(Test-Path $dest) -or (File-Hash $dest) -ne $nativeMeta.hashes.PSObject.Properties[$name].Value) {
+            $nativeValid = $false
         }
-    } finally { $zip.Dispose() }
+    }
+    if ($nativeValid) {
+        Write-Host 'CACHE HIT native HEV libraries'
+    } else {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead($apk)
+        $hashes = @{}
+        try {
+            foreach ($name in $nativeNames) {
+                $entry = $zip.GetEntry("lib/arm64-v8a/$name")
+                if (!$entry) { throw "Native dependency missing: $name" }
+                $dest = Join-Path "$libs\arm64-v8a" $name
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, "$dest.partial", $true)
+                Publish-IfChanged "$dest.partial" $dest
+                $hashes[$name] = File-Hash $dest
+            }
+        } finally { $zip.Dispose() }
+        Save-Metadata $nativeMetaPath @{ apkSha256 = $apkHash; hashes = $hashes }
+    }
 
-    # Resolve public blocklist data at a specific upstream revision.
+    # Public data checks every 24 hours; immutable commit URLs and local SHA256 validation.
     $privacyAssets = Join-Path $root 'V2rayNG\app\src\main\assets\privacy'
     New-Item -ItemType Directory -Force $privacyAssets | Out-Null
-    $listRevision = (Invoke-RestMethod 'https://api.github.com/repos/hagezi/dns-blocklists/commits/main').sha
-    if ($listRevision -notmatch '^[a-f0-9]{40}$') { throw 'Invalid tracker-list revision' }
-    $raw = "https://raw.githubusercontent.com/hagezi/dns-blocklists/$listRevision"
-    $listTemp = Join-Path $privacyAssets 'native.samsung-onlydomains.txt.partial'
-    $licenseTemp = Join-Path $privacyAssets 'HAGEZI-LICENSE.txt.partial'
-    Invoke-WebRequest -UseBasicParsing "$raw/wildcard/native.samsung-onlydomains.txt" -OutFile $listTemp
-    Invoke-WebRequest -UseBasicParsing "$raw/LICENSE" -OutFile $licenseTemp
-    $validDomains = @(Get-Content $listTemp | Where-Object { $_ -match '^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$' })
-    if ($validDomains.Count -lt 20 -or $validDomains.Count -gt 20000) { throw 'Unexpected tracker-list format or size' }
-    if ((Get-Content $licenseTemp -Raw) -notmatch 'GNU GENERAL PUBLIC LICENSE') { throw 'Unexpected tracker-list license' }
-    Move-Item $listTemp (Join-Path $privacyAssets 'native.samsung-onlydomains.txt') -Force
-    Move-Item $licenseTemp (Join-Path $privacyAssets 'HAGEZI-LICENSE.txt') -Force
-    Set-Content (Join-Path $privacyAssets 'HAGEZI-SOURCE.txt') "https://github.com/hagezi/dns-blocklists/tree/$listRevision" -Encoding ASCII
-    Write-Host "HaGeZi revision: $listRevision"
-    Get-FileHash (Join-Path $privacyAssets 'native.samsung-onlydomains.txt') -Algorithm SHA256
-
-    # Bundle only the publicly distributed, offline Exodus signature snapshot.
-    $exodusRevision = (Invoke-RestMethod 'https://api.github.com/repos/TrackerControl/tracker-control-android/commits/master').sha
-    if ($exodusRevision -notmatch '^[a-f0-9]{40}$') { throw 'Invalid Exodus snapshot revision' }
-    $exodusTemp = Join-Path $privacyAssets 'exodus-trackers.json.partial'
-    $exodusUrl = "https://raw.githubusercontent.com/TrackerControl/tracker-control-android/$exodusRevision/app/src/main/assets/trackers.json"
-    Invoke-WebRequest -UseBasicParsing $exodusUrl -OutFile $exodusTemp
-    $db = Get-Content $exodusTemp -Raw -Encoding UTF8 | ConvertFrom-Json
-    if (@($db.trackers.PSObject.Properties).Count -lt 100) { throw 'Invalid Exodus snapshot' }
-    Move-Item $exodusTemp (Join-Path $privacyAssets 'exodus-trackers.json') -Force
-    Set-Content (Join-Path $privacyAssets 'EXODUS-SOURCE.txt') @(
-        'Exodus Privacy tracker database, Open Database License 1.0',
-        'https://opendatacommons.org/licenses/odbl/1-0/',
-        'Original database: https://reports.exodus-privacy.eu.org/',
-        "Unmodified snapshot: $exodusUrl"
-    ) -Encoding UTF8
-    Write-Host "Exodus snapshot: $exodusRevision"
-    Get-FileHash (Join-Path $privacyAssets 'exodus-trackers.json') -Algorithm SHA256
+    function Sync-PrivacyData($kind, $repo, $ref, $files) {
+        $metaPath = Join-Path $libs "$kind-data-cache.json"
+        $meta = Read-Metadata $metaPath
+        $valid = $meta -and $meta.revision -match '^[a-f0-9]{40}$'
+        $sourceName = if ($kind -eq 'HaGeZi') { 'HAGEZI-SOURCE.txt' } else { 'EXODUS-SOURCE.txt' }
+        foreach ($name in @($files.Keys) + @($sourceName)) {
+            $dest = Join-Path $privacyAssets $name
+            if (!$valid -or !(Test-Path $dest) -or (File-Hash $dest) -ne $meta.hashes.PSObject.Properties[$name].Value) { $valid = $false }
+        }
+        if ($valid -and (Is-Fresh $metaPath)) {
+            Write-Host "CACHE HIT $kind revision: $($meta.revision)"
+            return
+        }
+        $revision = (Invoke-RestMethod "https://api.github.com/repos/$repo/commits/$ref" -TimeoutSec 45).sha
+        if ($revision -notmatch '^[a-f0-9]{40}$') { throw "Invalid $kind revision" }
+        if ($valid -and $meta.revision -eq $revision) {
+            Save-Metadata $metaPath $meta
+            Write-Host "Unchanged $kind revision: $revision"
+            return
+        }
+        foreach ($name in $files.Keys) {
+            $dest = Join-Path $privacyAssets $name
+            Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/$repo/$revision/$($files[$name])" -OutFile "$dest.partial" -TimeoutSec 120
+        }
+        if ($kind -eq 'HaGeZi') {
+            $validDomains = @(Get-Content (Join-Path $privacyAssets 'native.samsung-onlydomains.txt.partial') | Where-Object { $_ -match '^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$' })
+            if ($validDomains.Count -lt 20 -or $validDomains.Count -gt 20000) { throw 'Unexpected tracker-list format or size' }
+            if ((Get-Content (Join-Path $privacyAssets 'HAGEZI-LICENSE.txt.partial') -Raw) -notmatch 'GNU GENERAL PUBLIC LICENSE') { throw 'Unexpected tracker-list license' }
+            $sourceName = 'HAGEZI-SOURCE.txt'
+            $sourceText = "https://github.com/$repo/tree/$revision"
+        } else {
+            $db = Get-Content (Join-Path $privacyAssets 'exodus-trackers.json.partial') -Raw -Encoding UTF8 | ConvertFrom-Json
+            if (@($db.trackers.PSObject.Properties).Count -lt 100) { throw 'Invalid Exodus snapshot' }
+            $sourceName = 'EXODUS-SOURCE.txt'
+            $sourceText = @('Exodus Privacy tracker database, Open Database License 1.0',
+                'https://opendatacommons.org/licenses/odbl/1-0/',
+                'Original database: https://reports.exodus-privacy.eu.org/',
+                "Unmodified snapshot: https://raw.githubusercontent.com/$repo/$revision/app/src/main/assets/trackers.json")
+        }
+        $sourceDest = Join-Path $privacyAssets $sourceName
+        Set-Content -LiteralPath "$sourceDest.partial" -Value $sourceText -Encoding UTF8
+        Publish-IfChanged "$sourceDest.partial" $sourceDest
+        $hashes = @{}
+        foreach ($name in $files.Keys) {
+            $dest = Join-Path $privacyAssets $name
+            Publish-IfChanged "$dest.partial" $dest
+            $hashes[$name] = File-Hash $dest
+        }
+        $hashes[$sourceName] = File-Hash $sourceDest
+        Save-Metadata $metaPath @{ revision = $revision; hashes = $hashes }
+        Write-Host "$kind revision: $revision"
+    }
+    Sync-PrivacyData 'HaGeZi' 'hagezi/dns-blocklists' 'main' @{
+        'native.samsung-onlydomains.txt' = 'wildcard/native.samsung-onlydomains.txt'
+        'HAGEZI-LICENSE.txt' = 'LICENSE'
+    }
+    Sync-PrivacyData 'Exodus' 'TrackerControl/tracker-control-android' 'master' @{
+        'exodus-trackers.json' = 'app/src/main/assets/trackers.json'
+    }
+    Write-Host ("Dependency preparation: {0:N1}s" -f $prepareTimer.Elapsed.TotalSeconds)
 
     Set-Location "$root\V2rayNG"
-    Set-Content -Path local.properties -Value ('sdk.dir=' + $sdk.Replace('\','/')) -Encoding ASCII
-    # Discover tasks instead of assuming a variant-specific test name.
-    $taskOutput = & .\gradlew.bat :app:tasks --all --console=plain '-PABI_FILTERS=arm64-v8a'
-    Check-Exit 'Gradle task discovery'
-    $taskText = $taskOutput -join [Environment]::NewLine
-    $taskOutput | Out-Host
-    $buildTasks = @()
-    if ($taskText -match '(?m)^\s*licenseFdroidReleaseReport(?:\s|$)') { $buildTasks += ':app:licenseFdroidReleaseReport' }
-    if ($taskText -match '(?m)^\s*testFdroidReleaseUnitTest(?:\s|$)') {
-        $buildTasks += ':app:testFdroidReleaseUnitTest'
-    } elseif ($taskText -match '(?m)^\s*testFdroidDebugUnitTest(?:\s|$)') {
-        $buildTasks += ':app:testFdroidDebugUnitTest'
-    } elseif ($taskText -match '(?m)^\s*test(?:\s|$)') {
-        $buildTasks += ':app:test'
-    } else {
-        Write-Warning 'No JVM unit-test task exposed by AGP; APK will be built without a unit-test pass.'
+    $sdkProperty = 'sdk.dir=' + $sdk.Replace('\','/')
+    if (!(Test-Path local.properties) -or (Get-Content local.properties -Raw).Trim() -ne $sdkProperty) {
+        Set-Content -Path local.properties -Value $sdkProperty -Encoding ASCII
     }
-    $buildTasks += ':app:assembleFdroidRelease'
-    Write-Host "Selected tasks: $($buildTasks -join ' ')"
-    & .\gradlew.bat @buildTasks --console=plain '-PABI_FILTERS=arm64-v8a'
+    # Confirmed by the actual Windows task listing for this project.
+    # No extra Gradle task-discovery invocation; tests remain mandatory.
+    $buildTimer = [Diagnostics.Stopwatch]::StartNew()
+    & .\gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=plain '-PABI_FILTERS=arm64-v8a'
     Check-Exit 'Gradle'
+    Write-Host ("Gradle build and tests: {0:N1}s" -f $buildTimer.Elapsed.TotalSeconds)
     if (!(Test-Path $signer)) {
         $candidate = Get-ChildItem "$sdk\build-tools" -Directory -ErrorAction SilentlyContinue |
             Where-Object { Test-Path (Join-Path $_.FullName 'apksigner.bat') } |
