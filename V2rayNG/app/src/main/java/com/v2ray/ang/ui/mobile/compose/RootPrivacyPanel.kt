@@ -1,5 +1,8 @@
 package com.v2ray.ang.ui.mobile.compose
 
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +25,22 @@ import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.root.RootAppFirewall
 import com.v2ray.ang.root.RootPrivacyPolicy
 
+/** Coalesce nearby UI edits, even if the user closes the panel. */
+private object PrivacyRestart {
+    private val handler = Handler(Looper.getMainLooper())
+    private var pending: Runnable? = null
+    fun request(context: Context) {
+        pending?.let { handler.removeCallbacks(it) }
+        val app = context.applicationContext
+        val task = Runnable {
+            pending = null
+            if (SettingsManager.isRootMode()) LauncherManager.restartService(app)
+        }
+        pending = task
+        handler.postDelayed(task, 600L)
+    }
+}
+
 /** Save synchronously before requesting a restart of an active service. */
 @Composable
 internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
@@ -36,7 +55,7 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
     var showApps by rememberSaveable { mutableStateOf(false) }
     var showMonitor by rememberSaveable { mutableStateOf(false) }
     fun apply() {
-        if (rootMode) LauncherManager.restartService(context)
+        if (rootMode) PrivacyRestart.request(context)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
