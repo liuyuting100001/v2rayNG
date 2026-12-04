@@ -43,11 +43,11 @@ internal object RootPrivacyPolicy {
 
     internal fun parseCarrierInterfaces(lines: List<String>): List<String> {
         val scopes = lines.mapNotNull { line ->
-            val iface = Regex("lp\\\\{\\\\{InterfaceName:\\\\s*([A-Za-z0-9_.-]+)").find(line)?.groupValues?.get(1)
+            val iface = Regex("lp\\{\\{InterfaceName:\\s*([A-Za-z0-9_.-]+)").find(line)?.groupValues?.get(1)
                 ?: return@mapNotNull null
             val network = line.substringAfter("nc{[", "")
-            val transports = Regex("Transports:\\\\s*([^\\\\s]+)").find(network)?.groupValues?.get(1).orEmpty().split('&')
-            val caps = Regex("Capabilities:\\\\s*([^\\\\s]+)").find(network)?.groupValues?.get(1).orEmpty().split('&')
+            val transports = Regex("Transports:\\s*([^\\s]+)").find(network)?.groupValues?.get(1).orEmpty().split('&')
+            val caps = Regex("Capabilities:\\s*([^\\s]+)").find(network)?.groupValues?.get(1).orEmpty().split('&')
             val restricted = "CELLULAR" in transports && "INTERNET" !in caps && ("IMS" in caps || "EIMS" in caps)
             iface to restricted
         }
