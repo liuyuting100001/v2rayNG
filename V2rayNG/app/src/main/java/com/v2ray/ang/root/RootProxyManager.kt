@@ -142,6 +142,10 @@ object RootProxyManager {
             emptyList()
         }
 
+        val carrierInterfaces = if (captureDeviceTraffic) RootPrivacyPolicy.carrierInterfaces(context) else emptyList()
+        val egressGuard = captureDeviceTraffic &&
+            MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)
+
         val blockedUids = if (captureDeviceTraffic) {
             try {
                 RootAppFirewall.resolveBlockedUids(
@@ -156,6 +160,11 @@ object RootProxyManager {
 
         return buildString {
             appendLine("set -e")
+            if (egressGuard) {
+                append(RootPrivacyPolicy.setup(appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces))
+            }
+            // Install explicit deny policy last at OUTPUT position 1 so it cannot be
+            // overridden by a subsequent egress-guard return.
             if (captureDeviceTraffic) append(RootAppFirewall.setup(blockedUids))
             appendLine("BIN='${bin.absolutePath}'")
             // Protect the core (this app process) from the Android low-memory killer.
@@ -184,7 +193,7 @@ object RootProxyManager {
             appendLine("ip rule add fwmark $MARK table $TABLE priority $PRIORITY")
             // mark the device's own packets into the tun (Root mode only)
             if (captureDeviceTraffic) {
-                append(buildMangleMarking("iptables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare))
+                append(buildMangleMarking("iptables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces))
                 // DNS DNAT: rewrite DNS queries destined for LAN/private resolvers to a
                 // public IP so the core's routing engine can resolve them via the configured
                 // remote DNS (dns-out) instead of falling through to a geoip:private → direct
@@ -204,12 +213,12 @@ object RootProxyManager {
                     appendLine("ip -6 addr add ${AppConfig.ROOT_TUN_ADDR_V6} dev $TUN 2>/dev/null || true")
                     appendLine("ip -6 route replace default dev $TUN table $TABLE 2>/dev/null || true")
                     appendLine("ip -6 rule add fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null || true")
-                    append(buildMangleMarking("ip6tables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare))
+                    append(buildMangleMarking("ip6tables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces))
                     append(buildDnsDnat("ip6tables"))
                 } else {
                     // v6 disabled: blackhole native v6 egress for the captured apps so they
                     // fall back to v4-through-proxy, matching what a v4-only VpnService does.
-                    append(buildV6Blackhole(appUid, perAppEnabled, bypassApps, selectedUids))
+                    append(buildV6Blackhole(appUid, perAppEnabled, bypassApps, selectedUids, carrierInterfaces))
                 }
             }
         }
@@ -292,6 +301,7 @@ object RootProxyManager {
         bypassApps: Boolean,
         selectedUids: List<String>,
         lanShare: Boolean,
+        carrierInterfaces: List<String> = emptyList(),
     ): String {
         val allowMode = perAppEnabled && !bypassApps
         val bypassSelected = perAppEnabled && bypassApps && selectedUids.isNotEmpty()
@@ -303,6 +313,7 @@ object RootProxyManager {
             // the 127.0.0.0/8 bypass below already RETURNs).
             appendLine("$cmd -t mangle -A $CHAIN -m mark --mark $FWMARK -j RETURN")
             appendLine("$cmd -t mangle -A $CHAIN -m owner --uid-owner $appUid -j RETURN")
+            append(RootPrivacyPolicy.carrierReturns(cmd, "mangle", CHAIN, carrierInterfaces))
             // bypass mode: selected apps go fully direct (incl their DNS)
             if (bypassSelected) {
                 selectedUids.forEach { appendLine("$cmd -t mangle -A $CHAIN -m owner --uid-owner $it -j RETURN") }
@@ -398,6 +409,7 @@ object RootProxyManager {
         perAppEnabled: Boolean,
         bypassApps: Boolean,
         selectedUids: List<String>,
+        carrierInterfaces: List<String> = emptyList(),
     ): String {
         val chain = AppConfig.ROOT_V6_CHAIN
         val allowMode = perAppEnabled && !bypassApps
@@ -410,6 +422,7 @@ object RootProxyManager {
             appendLine("ip6tables -t filter -A $chain -m mark --mark $FWMARK -j RETURN")
             appendLine("ip6tables -t filter -A $chain -m owner --uid-owner $appUid -j RETURN")
             appendLine("ip6tables -t filter -A $chain -o lo -j RETURN")
+            append(RootPrivacyPolicy.carrierReturns("ip6tables", "filter", chain, carrierInterfaces))
             bypassCidrsV6.forEach { appendLine("ip6tables -t filter -A $chain -d $it -j RETURN") }
             // bypass mode: bypassed apps keep their native v6
             if (bypassSelected) {
@@ -535,6 +548,7 @@ object RootProxyManager {
         val corePid = Process.myPid()
         return buildString {
             append(RootAppFirewall.teardown())
+            append(RootPrivacyPolicy.teardown())
             // mangle (TUN2SOCKS), both families
             for (cmd in listOf("iptables", "ip6tables")) {
                 appendLine("$cmd -t mangle -D OUTPUT -j $CHAIN 2>/dev/null || true")
