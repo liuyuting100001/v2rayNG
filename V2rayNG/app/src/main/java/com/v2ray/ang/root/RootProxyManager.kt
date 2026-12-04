@@ -150,7 +150,8 @@ object RootProxyManager {
             try {
                 RootAppFirewall.resolveBlockedUids(
                     context,
-                    MmkvManager.decodeSettingsString(RootAppFirewall.PREF_BLOCKED_PACKAGES, "").orEmpty()
+                    MmkvManager.decodeSettingsString(RootAppFirewall.PREF_BLOCKED_PACKAGES, "").orEmpty(),
+                    MmkvManager.decodeSettingsString(RootPrivacyPolicy.PREF_REVIEWED_SYSTEM, "").orEmpty()
                 )
             } catch (e: IllegalArgumentException) {
                 LogUtil.e(AppConfig.TAG, "Root firewall policy rejected: ${e.message}")
