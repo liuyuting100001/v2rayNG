@@ -1,6 +1,9 @@
 package com.v2ray.ang.ui.mobile.compose
 
 import android.content.pm.ApplicationInfo
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.root.RootAppFirewall
+import com.v2ray.ang.root.RootAppAudit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -58,6 +62,7 @@ internal fun RootPrivacyAppPicker(
     var search by remember { mutableStateOf("") }
     var systemOnly by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PrivacyApp?>(null) }
+    var auditTarget by remember { mutableStateOf<PrivacyApp?>(null) }
 
     LaunchedEffect(context) {
         try {
@@ -112,6 +117,7 @@ internal fun RootPrivacyAppPicker(
                             ListItem(
                                 headlineContent = { Text(item.name) },
                                 supportingContent = {
+                                    Column {
                                     Text(buildString {
                                         append(item.packageName)
                                         append(" · UID ")
@@ -119,6 +125,10 @@ internal fun RootPrivacyAppPicker(
                                         if (item.system) append(" · system")
                                         if (!item.canBlock && item.reason != null) append("\n" + item.reason)
                                     }, style = MaterialTheme.typography.bodySmall)
+                                    TextButton(onClick = { auditTarget = item }) {
+                                        Text(stringResource(R.string.local_privacy_audit))
+                                    }
+                                    }
                                 },
                                 trailingContent = {
                                     Checkbox(
@@ -155,6 +165,9 @@ internal fun RootPrivacyAppPicker(
         }
     )
 
+    auditTarget?.let { item ->
+        RootPrivacyAuditDialog(item.name, item.packageName) { auditTarget = null }
+    }
     pending?.let { item ->
         AlertDialog(
             onDismissRequest = { pending = null },
@@ -170,4 +183,53 @@ internal fun RootPrivacyAppPicker(
             dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(android.R.string.cancel)) } }
         )
     }
+}
+
+@Composable
+private fun RootPrivacyAuditDialog(name: String, pkg: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var result by remember(pkg) { mutableStateOf<RootAppAudit.Result?>(null) }
+    var error by remember(pkg) { mutableStateOf<String?>(null) }
+    LaunchedEffect(pkg) {
+        try {
+            result = withContext(Dispatchers.IO) { RootAppAudit.inspect(context, pkg) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.javaClass.simpleName
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(name) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.local_privacy_audit_help), style = MaterialTheme.typography.bodySmall)
+                val scan = result
+                if (error != null) {
+                    Text(error.orEmpty())
+                } else if (scan == null) {
+                    CircularProgressIndicator()
+                } else {
+                    Text(stringResource(R.string.local_privacy_audit_classes, scan.inspectedClasses))
+                    if (scan.partial) Text(stringResource(R.string.local_privacy_audit_partial))
+                    LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                        item { Text(stringResource(R.string.local_privacy_audit_trackers, scan.trackers.size), style = MaterialTheme.typography.titleSmall) }
+                        items(scan.trackers) { Text(it, modifier = Modifier.padding(vertical = 4.dp)) }
+                        item { Text(stringResource(R.string.local_privacy_audit_permissions), style = MaterialTheme.typography.titleSmall) }
+                        items(scan.permissions) {
+                            Text(it.name + " · " + stringResource(if (it.granted) R.string.local_privacy_audit_granted else R.string.local_privacy_audit_not_granted),
+                                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))) }
+            }) { Text(stringResource(R.string.local_privacy_audit_manage)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } }
+    )
 }
