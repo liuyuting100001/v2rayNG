@@ -3,15 +3,20 @@
 This is a development branch, not a certified privacy release. It preserves the upstream F-Droid package identity. Do not replace the installed app until local compilation, signing compatibility and device acceptance are checked.
 
 ## Implemented source paths
-- Root mangle, DNS interception and DNS-out routing precedence; optional proxied authenticated DoH; IPv4/IPv6 output guards; dedicated IMS/EIMS interface detection and DHCP exceptions.
+- Root mangle, DNS interception and DNS-out routing precedence; optional proxied authenticated DoH; IPv4/IPv6 app-scoped output guards; dedicated IMS/EIMS interface detection and DHCP exceptions. Network-stack infrastructure is excluded from the optional egress guard; this is not a device-wide system-daemon lockdown. Encrypted DNS changes the core resolver without enabling experimental kernel-level DNS rejection.
 - Optional physical-egress protection retained across guarded startup failures and Root restarts. Explicit stop releases the owned chains. The recovery script is manual-only.
 - Independent per-package deny policy, with UID resolution and protected/shared UID restrictions. System app blocking requires review. Carrier interface classification is a snapshot; reconnect after changes.
-- Optional HaGeZi Samsung domain blocking and user allowlist. Offline APK code namespace and Android permission inspection using the Exodus database and Google dexlib2. No APK execution, upload or remote audit request.
-- Local socket and firewall counter viewer; no TLS interception. It is a sampled snapshot, not a complete historical attribution system.
+- Optional HaGeZi Samsung domain blocking and user allowlist. Offline APK code namespace and Android permission inspection using the Exodus database and Google dexlib2. No APK execution, upload or remote audit request. Individual runtime permissions of non-system, unique-UID apps can be granted or revoked only on explicit confirmation; signature, fixed and privileged permissions are not overridden.
+- App-grouped local socket viewer with optional technical details and firewall counters; no TLS interception. It is a sampled snapshot, not a complete historical attribution system.
 - Official Material 3 Expressive theme API, optional OLED surfaces, tablet-width profile layout.
-- Windows launcher, pinned dependency snapshots per build, unit-test gate, local persistent signing key, signature-checked ADB update. No cloud build requested.
+- Windows launcher, pinned dependency snapshots per build, unit-test gate, local persistent signing key, signature verification and desktop-only APK output. No ADB or cloud build.
 
-## Acceptance gates — not yet run on the target
+- Shared privacy panel on home screen and Settings. Persist each edit before requesting a debounced restart of the running service.
+
+## Device feedback and next acceptance gates
+The user reported working Google account management, YouTube and Quick Share with both optional guards disabled. They subsequently reported both optional encrypted DNS and physical-egress guard causing connectivity trouble. The fixes above are source changes, not verified device results. Check each switch separately after automatic service restart and then both together. Confirm the Android network's VALIDATED status and normal apps; do not count connectivity probe traffic as a proven privacy leak or suppress network validation.
+
+## Acceptance gates — revised build not yet run on the target
 1. Compile all Kotlin and resource code; pass the existing and newly added JVM unit tests.
 2. Verify both address families on Wi-Fi and cellular with a controlled DNS and HTTP endpoint. Check strict mode on loss of core, route, network handover and root permission. Ensure no unwanted physical egress, including DNS.
 3. Verify IMS registration, ordinary calls, SMS, Quick Share, local discovery, DHCP renewal, tethering, and Android network transitions. Never place an emergency call solely as a test.
