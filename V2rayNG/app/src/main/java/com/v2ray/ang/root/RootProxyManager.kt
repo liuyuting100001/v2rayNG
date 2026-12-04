@@ -51,25 +51,11 @@ object RootProxyManager {
     fun privacyGuardRequested(): Boolean =
         MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)
 
-    /** Arm before the core starts, so startup failures do not silently open physical egress. */
-    fun armPrivacyGuard(context: Context): Boolean {
-        if (!privacyGuardRequested()) return true
-        val perApp = MmkvManager.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY)
-        val bypass = MmkvManager.decodeSettingsBool(AppConfig.PREF_BYPASS_APPS)
-        val selected = if (perApp) {
-            val packages = MmkvManager.decodeSettingsStringSet(AppConfig.PREF_PER_APP_PROXY_SET)?.toList().orEmpty()
-            PackageUidResolver.packageNamesToUids(context, packages)
-        } else emptyList()
-        val lanShare = MmkvManager.decodeSettingsBool(AppConfig.PREF_ROOT_LAN_SHARING)
-        val carrier = RootPrivacyPolicy.carrierInterfaces(context)
-        val script = "set -e\n" + RootPrivacyPolicy.setup(
-            context.applicationInfo.uid, perApp, bypass, selected, lanShare, carrier,
-            blockCapturedInternet = MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false),
-            protectDns = false,
-            validationUids = RootPrivacyPolicy.networkValidationUids(context)
-        )
-        return RootShell.runScript(context, "privacy_arm.sh", script).success
-    }
+    /** Remove the obsolete broad OUTPUT guard before startup, including after an upgrade.
+     * The replacement protects only traffic already marked for the dedicated routing table.
+     */
+    fun armPrivacyGuard(context: Context): Boolean =
+        RootShell.runScript(context, "privacy_arm.sh", RootPrivacyPolicy.teardown()).success
 
     fun releasePrivacyGuard(context: Context): Boolean =
         RootShell.runScript(context, "privacy_release.sh", RootAppFirewall.teardown() + RootPrivacyPolicy.teardown()).success
@@ -171,7 +157,6 @@ object RootProxyManager {
 
         val carrierInterfaces = if (captureDeviceTraffic) RootPrivacyPolicy.carrierInterfaces(context) else emptyList()
         val egressGuard = captureDeviceTraffic && privacyGuardRequested()
-        val strictEgress = MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)
 
         val blockedUids = if (captureDeviceTraffic) {
             try {
@@ -188,10 +173,6 @@ object RootProxyManager {
 
         return buildString {
             appendLine("set -e")
-            if (egressGuard) {
-                append(RootPrivacyPolicy.setup(appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, strictEgress,
-                    protectDns = false, validationUids = RootPrivacyPolicy.networkValidationUids(context)))
-            }
             // Install explicit deny policy last at OUTPUT position 1 so it cannot be
             // overridden by a subsequent egress-guard return.
             if (captureDeviceTraffic) {
@@ -221,7 +202,8 @@ object RootProxyManager {
             // address + default route in a dedicated table
             appendLine("ip addr add ${AppConfig.ROOT_TUN_ADDR_V4} dev $TUN 2>/dev/null || true")
             appendLine("ip link set dev $TUN up")
-            appendLine("ip route replace default dev $TUN table $TABLE")
+            appendLine("ip route replace default dev $TUN table $TABLE metric 10")
+            if (egressGuard) appendLine("ip route replace unreachable default table $TABLE metric 32767 || echo 'IPv4 route fallback unavailable'")
             appendLine("ip rule add fwmark $MARK table $TABLE priority $PRIORITY")
             // mark the device's own packets into the tun (Root mode only)
             if (captureDeviceTraffic) {
@@ -239,12 +221,13 @@ object RootProxyManager {
             }
             if (captureDeviceTraffic) {
                 // Protected sessions must not silently ignore IPv6 routing failures.
-                appendLine(if (egressGuard) "set -e" else "set +e")
+                appendLine("set +e")
                 if (ipv6) {
                     // route the device's v6 into the tun, same as v4
                     appendLine("ip -6 addr add ${AppConfig.ROOT_TUN_ADDR_V6} dev $TUN 2>/dev/null || true")
-                    val optional = if (egressGuard) "" else " 2>/dev/null || true"
-                    appendLine("ip -6 route replace default dev $TUN table $TABLE$optional")
+                    val optional = " 2>/dev/null || true"
+                    appendLine("ip -6 route replace default dev $TUN table $TABLE metric 10$optional")
+                    if (egressGuard) appendLine("ip -6 route replace unreachable default table $TABLE metric 32767 || echo 'IPv6 route fallback unavailable'")
                     appendLine("ip -6 rule add fwmark $MARK table $TABLE priority $PRIORITY$optional")
                     append(buildMangleMarking("ip6tables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, false))
                     append(buildDnsDnat("ip6tables", false))
@@ -586,10 +569,9 @@ object RootProxyManager {
         val oomGuardPid = File(runDir, "oomguard.pid").absolutePath
         val corePid = Process.myPid()
         return buildString {
-            if (!keepPrivacy) {
-                append(RootAppFirewall.teardown())
-                append(RootPrivacyPolicy.teardown())
-            }
+            if (!keepPrivacy) append(RootAppFirewall.teardown())
+            // Never retain obsolete blanket OUTPUT rejection on restart or failure.
+            append(RootPrivacyPolicy.teardown())
             // mangle (TUN2SOCKS), both families
             for (cmd in listOf("iptables", "ip6tables")) {
                 appendLine("$cmd -t mangle -D OUTPUT -j $CHAIN 2>/dev/null || true")
