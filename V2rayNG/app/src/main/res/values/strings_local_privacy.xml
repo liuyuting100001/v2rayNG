@@ -2,4 +2,28 @@
 <resources>
     <string name="local_oled_theme">OLED pure black</string>
     <string name="local_root_blocked_packages">Root firewall: blocked package names (comma-separated; reconnect to apply)</string>
+    <string name="local_privacy_guard">Block unexpected physical-network egress</string>
+    <string name="local_privacy_guard_help">For captured traffic while Root rules are active; allow local networking, explicit direct apps and restricted carrier networks. Reconnect to apply.</string>
+    <string name="local_privacy_dns">Encrypted DNS through proxy</string>
+    <string name="local_privacy_dns_help">Use authenticated DoH via Xray; no domestic plaintext DNS fallback. May affect local DNS names.</string>
+    <string name="local_privacy_tracker">Block known Samsung trackers</string>
+    <string name="local_privacy_tracker_help">HaGeZi domain list; does not inspect HTTPS payloads. Direct IP and app-private DNS can bypass domain filtering.</string>
+    <string name="local_privacy_allow">Tracker domain exceptions (comma-separated)</string>
+    <string name="local_privacy_apps">Application privacy firewall</string>
+    <string name="local_privacy_apps_help">Selected apps are denied network output while Root rules are active, independent of direct/proxy mode. Shared and protected UIDs cannot be selected.</string>
+    <string name="local_privacy_search">Search app, package or UID</string>
+    <string name="local_privacy_system_only">Show system apps only</string>
+    <string name="local_privacy_selected">Blocked apps: %1$d</string>
+    <string name="local_privacy_save">Save policy</string>
+    <string name="local_privacy_review_system">Review system app</string>
+    <string name="local_privacy_review_help">Blocking %1$s (%2$s) may break device features. This is a manual, reversible policy, not a finding of malicious activity.</string>
+    <string name="local_privacy_confirm_block">Block app</string>
+    <string name="local_privacy_monitor">Local network activity</string>
+    <string name="local_privacy_monitor_help">Current socket snapshots and firewall counters; no uploads or traffic payloads. Some processes cannot be attributed. TCP byte counters are per socket, not app totals.</string>
+    <string name="local_privacy_refresh">Refresh</string>
+    <string name="local_privacy_live">Refresh every 5 seconds</string>
+    <string name="local_privacy_close">Close</string>
+    <string name="local_privacy_root_unavailable">Root access unavailable</string>
+    <string name="local_privacy_policy_title">Root privacy protection</string>
+    <string name="local_privacy_policy_help">These controls apply to normal generated profiles in Root mode. Rules are removed on intentional disconnect.</string>
 </resources>
