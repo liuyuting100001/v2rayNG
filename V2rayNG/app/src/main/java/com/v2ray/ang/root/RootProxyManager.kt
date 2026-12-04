@@ -192,7 +192,10 @@ object RootProxyManager {
             }
             // Install explicit deny policy last at OUTPUT position 1 so it cannot be
             // overridden by a subsequent egress-guard return.
-            if (captureDeviceTraffic) append(RootAppFirewall.setup(blockedUids))
+            if (captureDeviceTraffic) {
+                if (blockedUids.isEmpty()) append(RootAppFirewall.teardown())
+                else append(RootAppFirewall.setup(blockedUids))
+            }
             appendLine("BIN='${bin.absolutePath}'")
             // Protect the core (this app process) from the Android low-memory killer.
             // system_server keeps recomputing oom_score_adj for app processes, so a single
@@ -220,28 +223,29 @@ object RootProxyManager {
             appendLine("ip rule add fwmark $MARK table $TABLE priority $PRIORITY")
             // mark the device's own packets into the tun (Root mode only)
             if (captureDeviceTraffic) {
-                append(buildMangleMarking("iptables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces))
+                append(buildMangleMarking("iptables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, egressGuard))
                 // DNS DNAT: rewrite DNS queries destined for LAN/private resolvers to a
                 // public IP so the core's routing engine can resolve them via the configured
                 // remote DNS (dns-out) instead of falling through to a geoip:private → direct
                 // rule that sends the query back to the LAN resolver (ISP DNS poisoning /
                 // CDN mis-resolution). Mirrors the tethered-client DNAT in buildLanShareSetup.
-                append(buildDnsDnat("iptables"))
+                append(buildDnsDnat("iptables", egressGuard))
             }
             // optionally route hotspot / USB-tethered clients through the tun too
             if (lanShare) {
                 append(buildLanShareSetup(captureDeviceTraffic, ipv6))
             }
             if (captureDeviceTraffic) {
-                // IPv6 is best-effort: never fail the (working) IPv4 setup over it.
-                appendLine("set +e")
+                // Protected sessions must not silently ignore IPv6 routing failures.
+                appendLine(if (egressGuard) "set -e" else "set +e")
                 if (ipv6) {
                     // route the device's v6 into the tun, same as v4
                     appendLine("ip -6 addr add ${AppConfig.ROOT_TUN_ADDR_V6} dev $TUN 2>/dev/null || true")
-                    appendLine("ip -6 route replace default dev $TUN table $TABLE 2>/dev/null || true")
-                    appendLine("ip -6 rule add fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null || true")
-                    append(buildMangleMarking("ip6tables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces))
-                    append(buildDnsDnat("ip6tables"))
+                    val optional = if (egressGuard) "" else " 2>/dev/null || true"
+                    appendLine("ip -6 route replace default dev $TUN table $TABLE$optional")
+                    appendLine("ip -6 rule add fwmark $MARK table $TABLE priority $PRIORITY$optional")
+                    append(buildMangleMarking("ip6tables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, egressGuard))
+                    append(buildDnsDnat("ip6tables", egressGuard))
                 } else {
                     // v6 disabled: blackhole native v6 egress for the captured apps so they
                     // fall back to v4-through-proxy, matching what a v4-only VpnService does.
@@ -329,6 +333,7 @@ object RootProxyManager {
         selectedUids: List<String>,
         lanShare: Boolean,
         carrierInterfaces: List<String> = emptyList(),
+        protectDns: Boolean = false,
     ): String {
         val allowMode = perAppEnabled && !bypassApps
         val bypassSelected = perAppEnabled && bypassApps && selectedUids.isNotEmpty()
@@ -341,8 +346,11 @@ object RootProxyManager {
             appendLine("$cmd -t mangle -A $CHAIN -m mark --mark $FWMARK -j RETURN")
             appendLine("$cmd -t mangle -A $CHAIN -m owner --uid-owner $appUid -j RETURN")
             append(RootPrivacyPolicy.carrierReturns(cmd, "mangle", CHAIN, carrierInterfaces))
-            // bypass mode: selected apps go fully direct (incl their DNS)
-            if (bypassSelected) {
+            // Preserve DHCP/DHCPv6 including unicast renewal.
+            if (cmd == "ip6tables") appendLine("$cmd -t mangle -A $CHAIN -p udp --sport 546 --dport 547 -j RETURN")
+            else appendLine("$cmd -t mangle -A $CHAIN -p udp --sport 68 --dport 67 -j RETURN")
+            // Direct apps may bypass ordinary DNS only when protection is disabled.
+            if (bypassSelected && !protectDns) {
                 selectedUids.forEach { appendLine("$cmd -t mangle -A $CHAIN -m owner --uid-owner $it -j RETURN") }
             }
             // Route DNS through the core for ALL modes, with no uid filter. On Android the
@@ -357,6 +365,9 @@ object RootProxyManager {
             if (!lanShare) appendLine("$cmd -t mangle -A $CHAIN -m owner --uid-owner ${AppConfig.ROOT_DNS_TETHER_UID} -j RETURN")
             appendLine("$cmd -t mangle -A $CHAIN -p udp --dport 53 -j MARK --set-xmark $MARK")
             appendLine("$cmd -t mangle -A $CHAIN -p tcp --dport 53 -j MARK --set-xmark $MARK")
+            if (bypassSelected && protectDns) {
+                selectedUids.forEach { appendLine("$cmd -t mangle -A $CHAIN -m owner --uid-owner $it -j RETURN") }
+            }
             // keep LAN / private destinations direct (per-family CIDR list)
             val cidrs = if (cmd == "ip6tables") bypassCidrsV6 else bypassCidrs
             cidrs.forEach { appendLine("$cmd -t mangle -A $CHAIN -d $it -j RETURN") }
@@ -393,15 +404,14 @@ object RootProxyManager {
      *
      * Uses the same resolver-selection logic as [buildLanShareSetup].
      */
-    private fun buildDnsDnat(cmd: String): String {
+    private fun buildDnsDnat(cmd: String, protectDns: Boolean = false): String {
         val dnsChain = AppConfig.ROOT_DNS_OUT_CHAIN
         val v6 = cmd == "ip6tables"
-        // DNAT needs a target of the same family. There is no v6 fallback, so without a v6
-        // remote DNS the v6 chain is skipped.
+        // DNAT needs a target of the same family; protected sessions have a v6 fallback.
         val dns = SettingsManager.getRemoteDnsServers()
             .firstOrNull { Utils.isPureIpAddress(it) && it.contains(":") == v6 }
-            ?: if (v6) return "" else AppConfig.ROOT_LAN_DNS
-        val lanCidrs = if (v6) bypassCidrsV6 else bypassCidrs
+            ?: if (v6) { if (protectDns) "2001:4860:4860::8888" else return "" } else AppConfig.ROOT_LAN_DNS
+        val lanCidrs = if (protectDns) listOf(if (v6) "::/0" else "0.0.0.0/0") else if (v6) bypassCidrsV6 else bypassCidrs
         return buildString {
             // Most stock kernels have no ip6tables nat table: skip cleanly instead of failing.
             if (v6) appendLine("if $cmd -t nat -S OUTPUT >/dev/null 2>&1; then")
