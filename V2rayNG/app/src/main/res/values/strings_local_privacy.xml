@@ -3,9 +3,9 @@
     <string name="local_oled_theme">OLED pure black</string>
     <string name="local_root_blocked_packages">Root firewall: blocked package names (comma-separated; reconnect to apply)</string>
     <string name="local_privacy_guard">Block unexpected physical-network egress</string>
-    <string name="local_privacy_guard_help">For captured traffic while Root rules are active; allow local networking, explicit direct apps and restricted carrier networks. Reconnect to apply.</string>
+    <string name="local_privacy_guard_help">Protect captured application traffic against unexpected direct egress. System network infrastructure and explicitly direct apps are excluded.</string>
     <string name="local_privacy_dns">Encrypted DNS through proxy</string>
-    <string name="local_privacy_dns_help">Use authenticated DoH via Xray; no domestic plaintext DNS fallback. May affect local DNS names.</string>
+    <string name="local_privacy_dns_help">Use TLS-authenticated DoH in the core for intercepted DNS. Independent app DNS and native system DNS are not universally controlled.</string>
     <string name="local_privacy_tracker">Block known Samsung trackers</string>
     <string name="local_privacy_tracker_help">HaGeZi domain list; does not inspect HTTPS payloads. Direct IP and app-private DNS can bypass domain filtering.</string>
     <string name="local_privacy_allow">Tracker domain exceptions (comma-separated)</string>
@@ -24,7 +24,7 @@
     <string name="local_privacy_live">Refresh every 5 seconds</string>
     <string name="local_privacy_close">Close</string>
     <string name="local_privacy_root_unavailable">Root access unavailable</string>
-    <string name="local_privacy_policy_title">Root privacy protection</string>
+    <string name="local_privacy_policy_title">Privacy protection</string>
     <string name="local_privacy_policy_help">These controls apply to normal generated profiles in Root mode. Rules are removed on intentional disconnect.</string>
     <string name="local_privacy_audit">Privacy audit</string>
     <string name="local_privacy_audit_help">Offline literal SDK namespace matches are indicators, not proof of tracking. Native or obfuscated code may be missed.</string>
@@ -35,4 +35,21 @@
     <string name="local_privacy_audit_granted">Granted</string>
     <string name="local_privacy_audit_not_granted">Not granted</string>
     <string name="local_privacy_audit_manage">Manage permissions</string>
+    <string name="local_privacy_enable_root">Enable Root mode in Settings to apply network policies.</string>
+    <string name="local_privacy_apply_help">Changes are saved immediately and request a restart of the active Root service.</string>
+    <string name="local_privacy_connections">Current connections: %1$d</string>
+    <string name="local_privacy_apps_connected">Apps and UIDs: %1$d</string>
+    <string name="local_privacy_unknown">Unknown owner</string>
+    <string name="local_privacy_no_connections">No identifiable current sockets</string>
+    <string name="local_privacy_details">Technical details</string>
+    <string name="local_privacy_permission_readonly">System or install-time permission</string>
+    <string name="local_privacy_permission_change">Change permission</string>
+    <string name="local_privacy_permission_error">Permission change failed or Android refused it</string>
+    <string name="local_privacy_permission_grant">Grant</string>
+    <string name="local_privacy_permission_revoke">Revoke</string>
+    <string name="local_privacy_permission_confirm">Change %1$s for %2$s? The app may restart or lose access to a feature.</string>
+    <string name="local_privacy_blocked">Blocked</string>
+    <string name="local_privacy_allowed">Allowed</string>
+    <string name="local_privacy_protected">Protected</string>
+    <string name="local_privacy_loading">Reading installed apps</string>
 </resources>
