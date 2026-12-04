@@ -43,10 +43,8 @@ private val uidPattern = Regex("\\buid:(\\d+)\\b")
 private suspend fun networkSnapshot(context: Context): String = withContext(Dispatchers.IO) {
     val result = RootShell.runScript(context, "privacy_snapshot.sh", """
         date
-        echo '===== TCP sockets ====='
-        ss -ntpei 2>&1 || true
-        echo '===== UDP sockets ====='
-        ss -nupe 2>&1 || true
+        echo '===== TCP and UDP sockets ====='
+        ss -ntupe 2>&1 || true
         for cmd in iptables ip6tables; do
             echo "===== ${'$'}cmd ====="
             for chain in V2NG_PRIVACY_OUT V2NG_EGRESS_OUT; do
@@ -77,7 +75,7 @@ internal fun RootPrivacyMonitor(onDismiss: () -> Unit) {
         output.orEmpty().lineSequence().filter { it.startsWith("tcp ") || it.startsWith("udp ") || it.startsWith("tcp6 ") || it.startsWith("udp6 ") }
             .mapNotNull { line ->
                 val parts = line.trim().split(Regex("\\s+"), limit = 7)
-                if (parts.size < 6) null else Triple(uidPattern.find(line)?.groupValues?.get(1), parts[0].uppercase(), parts[5])
+                if (parts.size < 6 || parts[1] == "LISTEN") null else Triple(uidPattern.find(line)?.groupValues?.get(1), parts[0].uppercase(), parts[5])
             }.toList()
     }
     val groups = remember(connections) { connections.groupBy { it.first }.entries.sortedByDescending { it.value.size } }
