@@ -14,7 +14,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +39,7 @@ import com.v2ray.ang.R
 import com.v2ray.ang.root.RootAppFirewall
 import com.v2ray.ang.root.RootAppAudit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class PrivacyApp(
@@ -105,49 +110,44 @@ internal fun RootPrivacyAppPicker(
                 if (error != null) {
                     Text(error.orEmpty())
                 } else if (entries == null) {
-                    CircularProgressIndicator()
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 } else {
                     val visible = entries.filter {
                         (!systemOnly || it.system) && (it.name.contains(search, true) || it.packageName.contains(search, true) ||
                             it.uid.toString().contains(search))
                     }
-                    LazyColumn(modifier = Modifier.heightIn(max = 380.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(visible, key = { it.packageName }) { item ->
                             val checked = item.packageName in selected
-                            ListItem(
-                                headlineContent = { Text(item.name) },
-                                supportingContent = {
-                                    Column {
-                                    Text(buildString {
-                                        append(item.packageName)
-                                        append(" · UID ")
-                                        append(item.uid)
-                                        if (item.system) append(" · system")
-                                        if (!item.canBlock && item.reason != null) append("\n" + item.reason)
-                                    }, style = MaterialTheme.typography.bodySmall)
-                                    TextButton(onClick = { auditTarget = item }) {
-                                        Text(stringResource(R.string.local_privacy_audit))
-                                    }
-                                    }
-                                },
-                                trailingContent = {
-                                    Checkbox(
-                                        checked = checked,
-                                        enabled = item.canBlock || checked,
-                                        onCheckedChange = { desired ->
-                                            if (!desired) {
-                                                selected = selected - item.packageName
-                                                reviewedSelection = reviewedSelection - item.packageName
-                                            } else if (item.system && item.packageName !in reviewedSelection) {
-                                                pending = item
-                                            } else {
-                                                selected = selected + item.packageName
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                ListItem(
+                                    supportingContent = {
+                                        Column {
+                                            Text(item.packageName, style = MaterialTheme.typography.bodySmall)
+                                            Text(stringResource(if (!item.canBlock) R.string.local_privacy_protected
+                                                else if (checked) R.string.local_privacy_blocked else R.string.local_privacy_allowed),
+                                                color = if (checked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                                            FilledTonalButton(onClick = { auditTarget = item }) {
+                                                Text(stringResource(R.string.local_privacy_audit))
                                             }
                                         }
-                                    )
-                                }
-                            )
-                            HorizontalDivider()
+                                    },
+                                    trailingContent = {
+                                        Switch(
+                                            checked = !checked,
+                                            enabled = item.canBlock || checked,
+                                            onCheckedChange = { allowed ->
+                                                if (allowed) {
+                                                    selected = selected - item.packageName
+                                                    reviewedSelection = reviewedSelection - item.packageName
+                                                } else if (item.system && item.packageName !in reviewedSelection) {
+                                                    pending = item
+                                                } else selected = selected + item.packageName
+                                            }
+                                        )
+                                    }
+                                ) { Text(item.name) }
+                            }
                         }
                     }
                 }
@@ -190,6 +190,10 @@ private fun RootPrivacyAuditDialog(name: String, pkg: String, onDismiss: () -> U
     val context = LocalContext.current
     var result by remember(pkg) { mutableStateOf<RootAppAudit.Result?>(null) }
     var error by remember(pkg) { mutableStateOf<String?>(null) }
+    var permissionError by remember(pkg) { mutableStateOf(false) }
+    var changing by remember(pkg) { mutableStateOf(false) }
+    var pendingPermission by remember(pkg) { mutableStateOf<RootAppAudit.Permission?>(null) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(pkg) {
         try {
             result = withContext(Dispatchers.IO) { RootAppAudit.inspect(context, pkg) }
@@ -205,11 +209,13 @@ private fun RootPrivacyAuditDialog(name: String, pkg: String, onDismiss: () -> U
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.local_privacy_audit_help), style = MaterialTheme.typography.bodySmall)
+                if (permissionError) Text(stringResource(R.string.local_privacy_permission_error), color = MaterialTheme.colorScheme.error)
+                if (changing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 val scan = result
                 if (error != null) {
                     Text(error.orEmpty())
                 } else if (scan == null) {
-                    CircularProgressIndicator()
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 } else {
                     Text(stringResource(R.string.local_privacy_audit_classes, scan.inspectedClasses))
                     if (scan.partial) Text(stringResource(R.string.local_privacy_audit_partial))
@@ -217,9 +223,22 @@ private fun RootPrivacyAuditDialog(name: String, pkg: String, onDismiss: () -> U
                         item { Text(stringResource(R.string.local_privacy_audit_trackers, scan.trackers.size), style = MaterialTheme.typography.titleSmall) }
                         items(scan.trackers) { Text(it, modifier = Modifier.padding(vertical = 4.dp)) }
                         item { Text(stringResource(R.string.local_privacy_audit_permissions), style = MaterialTheme.typography.titleSmall) }
-                        items(scan.permissions) {
-                            Text(it.name + " · " + stringResource(if (it.granted) R.string.local_privacy_audit_granted else R.string.local_privacy_audit_not_granted),
-                                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
+                        items(scan.permissions, key = { it.name }) { permission ->
+                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                ListItem(
+                                    supportingContent = {
+                                        Column {
+                                            Text(permission.name, style = MaterialTheme.typography.bodySmall)
+                                            Text(stringResource(if (permission.granted) R.string.local_privacy_audit_granted else R.string.local_privacy_audit_not_granted))
+                                            if (!permission.editable) Text(stringResource(R.string.local_privacy_permission_readonly), style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    },
+                                    trailingContent = {
+                                        Switch(checked = permission.granted, enabled = permission.editable && !changing,
+                                            onCheckedChange = { pendingPermission = permission })
+                                    }
+                                ) { Text(permission.label) }
+                            }
                         }
                     }
                 }
@@ -232,4 +251,33 @@ private fun RootPrivacyAuditDialog(name: String, pkg: String, onDismiss: () -> U
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } }
     )
+    pendingPermission?.let { permission ->
+        AlertDialog(
+            onDismissRequest = { pendingPermission = null },
+            title = { Text(stringResource(R.string.local_privacy_permission_change)) },
+            text = { Text(stringResource(R.string.local_privacy_permission_confirm, permission.label, name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingPermission = null
+                    changing = true
+                    permissionError = false
+                    scope.launch {
+                        try {
+                            permissionError = !RootAppAudit.changePermission(context, pkg, permission.name, !permission.granted)
+                            val latest = withContext(Dispatchers.IO) { RootAppAudit.readPermissions(context, pkg) }
+                            result = result?.copy(permissions = latest)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            permissionError = true
+                        } finally {
+                            changing = false
+                        }
+                    }
+                }) { Text(stringResource(if (permission.granted) R.string.local_privacy_permission_revoke else R.string.local_privacy_permission_grant)) }
+            },
+            dismissButton = { TextButton(onClick = { pendingPermission = null }) { Text(stringResource(android.R.string.cancel)) } }
+        )
+    }
+
 }
