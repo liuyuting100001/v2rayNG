@@ -142,8 +142,21 @@ object RootProxyManager {
             emptyList()
         }
 
+        val blockedUids = if (captureDeviceTraffic) {
+            try {
+                RootAppFirewall.resolveBlockedUids(
+                    context,
+                    MmkvManager.decodeSettingsString(RootAppFirewall.PREF_BLOCKED_PACKAGES, "").orEmpty()
+                )
+            } catch (e: IllegalArgumentException) {
+                LogUtil.e(AppConfig.TAG, "Root firewall policy rejected: ${e.message}")
+                return null
+            }
+        } else emptyList()
+
         return buildString {
             appendLine("set -e")
+            if (captureDeviceTraffic) append(RootAppFirewall.setup(blockedUids))
             appendLine("BIN='${bin.absolutePath}'")
             // Protect the core (this app process) from the Android low-memory killer.
             // system_server keeps recomputing oom_score_adj for app processes, so a single
@@ -521,6 +534,7 @@ object RootProxyManager {
         val oomGuardPid = File(runDir, "oomguard.pid").absolutePath
         val corePid = Process.myPid()
         return buildString {
+            append(RootAppFirewall.teardown())
             // mangle (TUN2SOCKS), both families
             for (cmd in listOf("iptables", "ip6tables")) {
                 appendLine("$cmd -t mangle -D OUTPUT -j $CHAIN 2>/dev/null || true")
