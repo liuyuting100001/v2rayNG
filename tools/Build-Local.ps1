@@ -145,6 +145,12 @@ try {
     $newCert = Get-Cert $out
     Write-Host "APK: $out"
     Write-Host "Local signing certificate: $newCert"
+    # First builds are deliberately compile-only. Enable installation explicitly
+    # only after the new APK has passed local compilation and signing checks.
+    if ($env:V2NG_INSTALL -ne '1') {
+        Write-Host 'BUILD SUCCESS: APK signed and verified. No device changes performed.'
+        return
+    }
     $serial = 'R5CX21RL8BE'
     if ((& $adb -s $serial get-state 2>$null) -eq 'device') {
         $paths = & $adb -s $serial shell pm path com.v2ray.ang.fdroid
