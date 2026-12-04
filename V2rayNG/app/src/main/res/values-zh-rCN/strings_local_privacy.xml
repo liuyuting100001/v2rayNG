@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_oled_theme">OLED 纯黑</string>
+    <string name="local_root_blocked_packages">Root 防火墙：禁止联网的应用包名（逗号分隔，重连后生效）</string>
 </resources>
