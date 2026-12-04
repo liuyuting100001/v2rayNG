@@ -27,6 +27,29 @@ class RootPrivacyPolicyTest {
         assertTrue(script.contains("--dport 53 -j REJECT"))
     }
 
+    @Test fun appEgressGuardPreservesNetworkInfrastructureAndDoesNotEnableDnsRejection() {
+        val script = RootPrivacyPolicy.setup(11000, false, false, emptyList(), false, emptyList(),
+            blockCapturedInternet = true, protectDns = false, validationUids = listOf(1073, 11002))
+        for (chunk in script.split("*filter").drop(1)) {
+            assertTrue(chunk.contains("--uid-owner 10000-99999 -j REJECT"))
+            assertTrue(chunk.contains("--uid-owner 11002 -j RETURN"))
+            assertTrue(chunk.indexOf("--uid-owner 11002 -j RETURN") < chunk.indexOf("--uid-owner 10000-99999 -j REJECT"))
+            assertFalse(chunk.contains("--dport 53 -j REJECT"))
+            assertFalse(chunk.lineSequence().any { it == "-A V2NG_EGRESS_OUT -j REJECT" })
+        }
+    }
+
+    @Test fun egressGuardRespectsExplicitDirectAppSelection() {
+        val script = RootPrivacyPolicy.setup(11000, true, true, listOf("11001"), false, emptyList(),
+            protectDns = false)
+        assertTrue(script.indexOf("--uid-owner 11001 -j RETURN") < script.indexOf("--uid-owner 10000-99999 -j REJECT"))
+        val selected = RootPrivacyPolicy.setup(11000, true, false, listOf("11001", "1000"), false, emptyList(),
+            protectDns = false)
+        assertTrue(selected.contains("--uid-owner 11001 -j REJECT"))
+        assertFalse(selected.contains("--uid-owner 1000 -j REJECT"))
+        assertFalse(selected.contains("--uid-owner 10000-99999 -j REJECT"))
+    }
+
     @Test fun trackerExceptionsRemoveParentAndChild() {
         val domains = sequenceOf("example.com", "a.example.com", "# comment", "tracking.test", "127.0.0.1")
         assertEquals(listOf("tracking.test"), RootTrackerPolicy.parse(domains, "a.example.com"))
