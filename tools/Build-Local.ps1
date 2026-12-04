@@ -1,4 +1,4 @@
-# Windows local build; no GitHub Actions, no uninstall, no signing secrets in Git.
+# Windows local build; desktop APK only; no ADB and no signing secrets in Git.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $log = Join-Path ([Environment]::GetFolderPath('Desktop')) 'v2rayNG-LocalBuild.txt'
@@ -8,7 +8,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE)" }
     }
     $sdk = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, "$env:LOCALAPPDATA\Android\Sdk") |
-        Where-Object { $_ -and (Test-Path "$_\platform-tools\adb.exe") } | Select-Object -First 1
+        Where-Object { $_ -and (Test-Path "$_\platforms") } | Select-Object -First 1
     if (!$sdk) { throw 'Android SDK not found' }
     $env:ANDROID_HOME = $sdk
     $env:ANDROID_SDK_ROOT = $sdk
@@ -18,14 +18,10 @@ try {
     $env:JAVA_HOME = $java
     $env:Path = "$java\bin;$env:Path"
     & "$java\bin\java.exe" -version
-    $adb = "$sdk\platform-tools\adb.exe"
+    # Let AGP resolve the exact SDK and build-tools packages from the project.
+    # sdkmanager's new CLI forwarding can split semicolon package names on Windows.
+    # AGP downloads missing packages when their licenses have already been accepted.
     $signer = "$sdk\build-tools\37.0.0\apksigner.bat"
-    if (!(Test-Path "$sdk\platforms\android-37.1\android.jar") -or !(Test-Path $signer)) {
-        $manager = Get-ChildItem "$sdk\cmdline-tools" -Filter sdkmanager.bat -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (!$manager) { throw 'SDK 37.1 / Build Tools 37.0.0 missing; SDK command-line tools unavailable' }
-        & $manager.FullName --sdk_root=$sdk 'platforms;android-37.1' 'build-tools;37.0.0'
-        Check-Exit 'SDK installation'
-    }
 
     Set-Location $root
     & git submodule update --init AndroidLibXrayLite
@@ -108,8 +104,34 @@ try {
 
     Set-Location "$root\V2rayNG"
     Set-Content -Path local.properties -Value ('sdk.dir=' + $sdk.Replace('\','/')) -Encoding ASCII
-    & .\gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidReleaseUnitTest :app:assembleFdroidRelease '-PABI_FILTERS=arm64-v8a'
+    # Discover tasks instead of assuming a variant-specific test name.
+    $taskOutput = & .\gradlew.bat :app:tasks --all --console=plain '-PABI_FILTERS=arm64-v8a'
+    Check-Exit 'Gradle task discovery'
+    $taskText = $taskOutput -join [Environment]::NewLine
+    $taskOutput | Out-Host
+    $buildTasks = @()
+    if ($taskText -match '(?m)^\s*licenseFdroidReleaseReport(?:\s|$)') { $buildTasks += ':app:licenseFdroidReleaseReport' }
+    if ($taskText -match '(?m)^\s*testFdroidReleaseUnitTest(?:\s|$)') {
+        $buildTasks += ':app:testFdroidReleaseUnitTest'
+    } elseif ($taskText -match '(?m)^\s*testFdroidDebugUnitTest(?:\s|$)') {
+        $buildTasks += ':app:testFdroidDebugUnitTest'
+    } elseif ($taskText -match '(?m)^\s*test(?:\s|$)') {
+        $buildTasks += ':app:test'
+    } else {
+        Write-Warning 'No JVM unit-test task exposed by AGP; APK will be built without a unit-test pass.'
+    }
+    $buildTasks += ':app:assembleFdroidRelease'
+    Write-Host "Selected tasks: $($buildTasks -join ' ')"
+    & .\gradlew.bat @buildTasks --console=plain '-PABI_FILTERS=arm64-v8a'
     Check-Exit 'Gradle'
+    if (!(Test-Path $signer)) {
+        $candidate = Get-ChildItem "$sdk\build-tools" -Directory -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path (Join-Path $_.FullName 'apksigner.bat') } |
+            Sort-Object { try { [version]($_.Name -replace '-.*$','') } catch { [version]'0.0' } } -Descending |
+            Select-Object -First 1
+        if (!$candidate) { throw 'APK signing tool missing after SDK resolution' }
+        $signer = Join-Path $candidate.FullName 'apksigner.bat'
+    }
     $unsigned = Get-ChildItem 'app\build\outputs\apk\fdroid\release' -Filter '*arm64-v8a*.apk' | Select-Object -First 1
     if (!$unsigned) { throw 'Built ARM64 APK not found' }
 
@@ -145,32 +167,7 @@ try {
     $newCert = Get-Cert $out
     Write-Host "APK: $out"
     Write-Host "Local signing certificate: $newCert"
-    # First builds are deliberately compile-only. Enable installation explicitly
-    # only after the new APK has passed local compilation and signing checks.
-    if ($env:V2NG_INSTALL -ne '1') {
-        Write-Host 'BUILD SUCCESS: APK signed and verified. No device changes performed.'
-        return
-    }
-    $serial = 'R5CX21RL8BE'
-    if ((& $adb -s $serial get-state 2>$null) -eq 'device') {
-        $paths = & $adb -s $serial shell pm path com.v2ray.ang.fdroid
-        $base = $paths | Where-Object { $_ -match '^package:.*/base\.apk$' } | Select-Object -First 1
-        if ($base) {
-            $installed = Join-Path $cache 'installed-base.apk'
-            & $adb -s $serial pull ($base.Trim() -replace '^package:','') $installed
-            Check-Exit 'Read installed APK certificate'
-            $oldCert = Get-Cert $installed
-            Write-Host "Installed certificate: $oldCert"
-            if ($newCert -eq $oldCert) {
-                & $adb -s $serial install -r $out
-                Check-Exit 'ADB update'
-            } else {
-                Write-Host 'SIGNATURE MISMATCH: existing app preserved. No installation or uninstall performed.'
-            }
-        } else {
-            Write-Host 'Existing package not found; APK built, not installed automatically.'
-        }
-    }
+    Write-Host 'BUILD SUCCESS: APK signed and verified. Desktop output only.'
 } finally {
     Remove-Item Env:V2NG_SIGN_PASS -ErrorAction SilentlyContinue
     Stop-Transcript
