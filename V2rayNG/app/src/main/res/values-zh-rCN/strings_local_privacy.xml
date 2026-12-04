@@ -2,4 +2,28 @@
 <resources>
     <string name="local_oled_theme">OLED 纯黑</string>
     <string name="local_root_blocked_packages">Root 防火墙：禁止联网的应用包名（逗号分隔，重连后生效）</string>
+    <string name="local_privacy_guard">阻止代理流量意外直连</string>
+    <string name="local_privacy_guard_help">Root 规则生效期间保护应代理流量，保留局域网、明确直连应用及专用运营商网络。重连后生效。</string>
+    <string name="local_privacy_dns">通过代理使用加密 DNS</string>
+    <string name="local_privacy_dns_help">经 Xray 使用身份验证的 DoH，不回退到国内明文 DNS。可能影响本地域名。</string>
+    <string name="local_privacy_tracker">拦截已知三星追踪域名</string>
+    <string name="local_privacy_tracker_help">使用 HaGeZi 规则库，不解密 HTTPS。直接 IP 与应用自有 DNS 可能绕过域名拦截。</string>
+    <string name="local_privacy_allow">追踪拦截例外域名（逗号分隔）</string>
+    <string name="local_privacy_apps">应用隐私防火墙</string>
+    <string name="local_privacy_apps_help">选中的应用在 Root 规则生效时禁止联网，不受代理或直连设置影响。共享及受保护的 UID 无法选中。</string>
+    <string name="local_privacy_search">搜索应用、包名或 UID</string>
+    <string name="local_privacy_system_only">仅显示系统应用</string>
+    <string name="local_privacy_selected">已禁止联网：%1$d 个应用</string>
+    <string name="local_privacy_save">保存策略</string>
+    <string name="local_privacy_review_system">审核系统应用</string>
+    <string name="local_privacy_review_help">禁止 %1$s（%2$s）联网可能影响设备功能。这是可撤销的手动策略，不代表该应用已被证实有恶意行为。</string>
+    <string name="local_privacy_confirm_block">禁止联网</string>
+    <string name="local_privacy_monitor">本地网络活动</string>
+    <string name="local_privacy_monitor_help">查看当前套接字和防火墙计数，不上传数据、不采集通信正文。部分进程无法归属，TCP 字节数是连接级而非应用总量。</string>
+    <string name="local_privacy_refresh">刷新</string>
+    <string name="local_privacy_live">每 5 秒自动刷新</string>
+    <string name="local_privacy_close">关闭</string>
+    <string name="local_privacy_root_unavailable">Root 权限不可用</string>
+    <string name="local_privacy_policy_title">Root 隐私保护</string>
+    <string name="local_privacy_policy_help">适用于 Root 模式的普通生成配置。主动断开时移除规则。</string>
 </resources>
