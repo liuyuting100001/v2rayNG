@@ -1,0 +1,41 @@
+package com.v2ray.ang.root
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class RootPrivacyPolicyTest {
+    @Test fun carrierNetworkMustBeRestrictedAndExclusive() {
+        val ims = "NetworkAgentInfo{network{1} lp{{InterfaceName: rmnet_data2 }} nc{[ Transports: CELLULAR Capabilities: IMS&MMTEL]}"
+        val internet = "NetworkAgentInfo{network{2} lp{{InterfaceName: rmnet_data2 }} nc{[ Transports: CELLULAR Capabilities: INTERNET]}"
+        assertEquals(listOf("rmnet_data2"), RootPrivacyPolicy.parseCarrierInterfaces(listOf(ims)))
+        assertTrue(RootPrivacyPolicy.parseCarrierInterfaces(listOf(ims, internet)).isEmpty())
+    }
+
+    @Test fun guardRejectsOrdinaryDnsBeforeDirectAppExemption() {
+        val script = RootPrivacyPolicy.setup(11000, true, true, listOf("11001"), false, listOf("rmnet_data2"))
+        for (chunk in script.split("*filter").drop(1)) {
+            assertTrue(chunk.contains("-p udp --dport 53 -j REJECT"))
+            assertTrue(chunk.indexOf("--dport 53 -j REJECT") < chunk.indexOf("--uid-owner 11001 -j RETURN"))
+            assertTrue(chunk.contains("-o rmnet_data2 -j RETURN"))
+            assertFalse(chunk.contains("-F OUTPUT"))
+        }
+    }
+
+    @Test fun dnsOnlyModeDoesNotRejectAllTraffic() {
+        val script = RootPrivacyPolicy.setup(11000, false, false, emptyList(), false, emptyList(), false)
+        assertFalse(script.lineSequence().any { it == "-A V2NG_EGRESS_OUT -j REJECT" })
+        assertTrue(script.contains("--dport 53 -j REJECT"))
+    }
+
+    @Test fun trackerExceptionsRemoveParentAndChild() {
+        val domains = sequenceOf("example.com", "a.example.com", "# comment", "tracking.test", "127.0.0.1")
+        assertEquals(listOf("tracking.test"), RootTrackerPolicy.parse(domains, "a.example.com"))
+    }
+
+    @Test fun onlyLiteralSdkNamespacesAreAccepted() {
+        assertEquals("com.example.sdk", RootAppAudit.literalNamespace("com.example.sdk."))
+        assertEquals("com.example.sdk", RootAppAudit.literalNamespace("^com\\.example\\.sdk"))
+        assertNull(RootAppAudit.literalNamespace("com.example.*"))
+        assertNull(RootAppAudit.literalNamespace("com.example.(a|b)"))
+    }
+}
