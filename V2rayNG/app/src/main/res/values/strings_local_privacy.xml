@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_oled_theme">OLED pure black</string>
+    <string name="local_root_blocked_packages">Root firewall: blocked package names (comma-separated; reconnect to apply)</string>
 </resources>
