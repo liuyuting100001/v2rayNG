@@ -7,11 +7,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Card
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,6 +72,15 @@ internal fun RootPrivacyMonitor(onDismiss: () -> Unit) {
     var autoRefresh by remember { mutableStateOf(false) }
     var request by remember { mutableStateOf(0) }
     var output by remember { mutableStateOf<String?>(null) }
+    var details by remember { mutableStateOf(false) }
+    val connections = remember(output) {
+        output.orEmpty().lineSequence().filter { it.startsWith("tcp ") || it.startsWith("udp ") || it.startsWith("tcp6 ") || it.startsWith("udp6 ") }
+            .mapNotNull { line ->
+                val parts = line.trim().split(Regex("\\s+"), limit = 7)
+                if (parts.size < 6) null else Triple(uidPattern.find(line)?.groupValues?.get(1), parts[0].uppercase(), parts[5])
+            }.toList()
+    }
+    val groups = remember(connections) { connections.groupBy { it.first }.entries.sortedByDescending { it.value.size } }
     var noRoot by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
@@ -94,16 +108,41 @@ internal fun RootPrivacyMonitor(onDismiss: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.local_privacy_monitor_help), style = MaterialTheme.typography.bodySmall)
-                Row {
-                    Checkbox(checked = autoRefresh, onCheckedChange = { autoRefresh = it })
-                    Text(stringResource(R.string.local_privacy_live))
-                }
+                ListItem(
+                    trailingContent = { Switch(checked = autoRefresh, onCheckedChange = { autoRefresh = it }) }
+                ) { Text(stringResource(R.string.local_privacy_live)) }
                 if (noRoot) Text(stringResource(R.string.local_privacy_root_unavailable))
-                if (busy && output == null) CircularProgressIndicator()
-                SelectionContainer {
+                if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(stringResource(R.string.local_privacy_connections, connections.size), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.local_privacy_apps_connected, groups.size), style = MaterialTheme.typography.bodyMedium)
+                if (groups.isEmpty()) Text(stringResource(R.string.local_privacy_no_connections))
+                LazyColumn(modifier = Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(groups, key = { it.key ?: "unknown" }) { group ->
+                        val uid = group.key?.toIntOrNull()
+                        val unknown = stringResource(R.string.local_privacy_unknown)
+                        val title = remember(uid) {
+                            val pm = context.packageManager
+                            val packages = uid?.let { pm.getPackagesForUid(it) }.orEmpty()
+                            packages.joinToString(", ") { pkg ->
+                                runCatching { pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString() }.getOrDefault(pkg)
+                            }.ifEmpty { if (uid == null) unknown else "UID $uid" }
+                        }
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(title, style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(R.string.local_privacy_connections, group.value.size), style = MaterialTheme.typography.bodySmall)
+                                group.value.map { it.second + "  " + it.third }.distinct().take(8).forEach {
+                                    Text(it, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { details = !details }) { Text(stringResource(R.string.local_privacy_details)) }
+                if (details) SelectionContainer {
                     Text(
                         text = output.orEmpty(),
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp).verticalScroll(rememberScrollState()),
                         fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.bodySmall
                     )
