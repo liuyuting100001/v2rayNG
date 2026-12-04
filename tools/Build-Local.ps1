@@ -88,6 +88,24 @@ try {
     Write-Host "HaGeZi revision: $listRevision"
     Get-FileHash (Join-Path $privacyAssets 'native.samsung-onlydomains.txt') -Algorithm SHA256
 
+    # Bundle only the publicly distributed, offline Exodus signature snapshot.
+    $exodusRevision = (Invoke-RestMethod 'https://api.github.com/repos/TrackerControl/tracker-control-android/commits/master').sha
+    if ($exodusRevision -notmatch '^[a-f0-9]{40}$') { throw 'Invalid Exodus snapshot revision' }
+    $exodusTemp = Join-Path $privacyAssets 'exodus-trackers.json.partial'
+    $exodusUrl = "https://raw.githubusercontent.com/TrackerControl/tracker-control-android/$exodusRevision/app/src/main/assets/trackers.json"
+    Invoke-WebRequest -UseBasicParsing $exodusUrl -OutFile $exodusTemp
+    $db = Get-Content $exodusTemp -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (@($db.trackers.PSObject.Properties).Count -lt 100) { throw 'Invalid Exodus snapshot' }
+    Move-Item $exodusTemp (Join-Path $privacyAssets 'exodus-trackers.json') -Force
+    Set-Content (Join-Path $privacyAssets 'EXODUS-SOURCE.txt') @(
+        'Exodus Privacy tracker database, Open Database License 1.0',
+        'https://opendatacommons.org/licenses/odbl/1-0/',
+        'Original database: https://reports.exodus-privacy.eu.org/',
+        "Unmodified snapshot: $exodusUrl"
+    ) -Encoding UTF8
+    Write-Host "Exodus snapshot: $exodusRevision"
+    Get-FileHash (Join-Path $privacyAssets 'exodus-trackers.json') -Algorithm SHA256
+
     Set-Location "$root\V2rayNG"
     Set-Content -Path local.properties -Value ('sdk.dir=' + $sdk.Replace('\','/')) -Encoding ASCII
     & .\gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidReleaseUnitTest :app:assembleFdroidRelease '-PABI_FILTERS=arm64-v8a'
