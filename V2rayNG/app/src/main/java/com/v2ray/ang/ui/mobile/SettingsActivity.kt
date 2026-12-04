@@ -183,8 +183,8 @@ fun SettingsScreen(
 
     val languageEntries = stringArrayResource(R.array.language_select).toList()
     val languageValues = stringArrayResource(R.array.language_select_value).toList()
-    val uiModeNightEntries = stringArrayResource(R.array.ui_mode_night).toList()
-    val uiModeNightValues = stringArrayResource(R.array.ui_mode_night_value).toList()
+    val uiModeNightEntries = stringArrayResource(R.array.ui_mode_night).toList() + stringResource(R.string.local_oled_theme)
+    val uiModeNightValues = stringArrayResource(R.array.ui_mode_night_value).toList() + "3"
     val bypassLanEntries = stringArrayResource(R.array.vpn_bypass_lan).toList()
     val bypassLanValues = stringArrayResource(R.array.vpn_bypass_lan_value).toList()
     val interfaceAddrEntries = stringArrayResource(R.array.vpn_interface_address).toList()
