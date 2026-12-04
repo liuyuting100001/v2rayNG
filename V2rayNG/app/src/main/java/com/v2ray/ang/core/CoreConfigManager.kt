@@ -717,7 +717,13 @@ object CoreConfigManager {
             // Never use +local, localhost, domestic plaintext fallback or FakeDNS here.
             // This intentionally changes DNS policy, not the user's application routing.
             requireNotNull(v2rayConfig.dns).apply {
-                servers = arrayListOf<Any>("https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query")
+                // Use TLS hostname endpoints with static bootstrap addresses already known
+                // to the core. Keep the original SOCKS/port-53 interception path.
+                val bootstrap = hosts.orEmpty().toMutableMap()
+                bootstrap["dns.google"] = listOf("8.8.8.8", "8.8.4.4")
+                bootstrap["cloudflare-dns.com"] = listOf("1.1.1.1", "1.0.0.1")
+                hosts = bootstrap
+                servers = arrayListOf<Any>("https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query")
                 serveStale = false
             }
         }
