@@ -9,6 +9,7 @@ import com.v2ray.ang.contracts.ServiceControl
 import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.NotificationManager
+import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.root.RootProxyManager
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.lang.ref.SoftReference
 
 /**
@@ -31,6 +33,7 @@ import java.lang.ref.SoftReference
 class CoreRootService : Service(), ServiceControl {
 
     private var setupJob: Job? = null
+    @Volatile private var releaseOnDestroy = false
 
     override fun onCreate() {
         super.onCreate()
@@ -42,23 +45,28 @@ class CoreRootService : Service(), ServiceControl {
         NotificationManager.ensureForeground()
         LogUtil.i(AppConfig.TAG, "StartCore-Root: command received")
 
-        if (CoreServiceManager.isRunning()) {
+        if (CoreServiceManager.isRunning() || setupJob?.isActive == true) {
             LogUtil.i(AppConfig.TAG, "StartCore-Root: Core is already running")
             return START_STICKY
         }
 
-        // Start the in-process core first (this also posts the foreground notification),
-        // then install the root routing off the main thread.
-        if (!CoreServiceManager.startCoreLoop(null)) {
-            LogUtil.e(AppConfig.TAG, "StartCore-Root: core failed to start")
-            stopService()
-            return START_NOT_STICKY
-        }
-
+        releaseOnDestroy = false
         setupJob = CoroutineScope(Dispatchers.IO).launch {
+            if (!RootProxyManager.armPrivacyGuard(this@CoreRootService)) {
+                LogUtil.e(AppConfig.TAG, "StartCore-Root: privacy guard could not be armed")
+                stopSelf()
+                return@launch
+            }
+            // Core startup and Android-dependent UI/plugin work remain on the main thread.
+            val started = withContext(Dispatchers.Main.immediate) { CoreServiceManager.startCoreLoop(null) }
+            if (!started) {
+                LogUtil.e(AppConfig.TAG, "StartCore-Root: core failed to start; privacy guard retained if enabled")
+                stopSelf()
+                return@launch
+            }
             if (!RootProxyManager.start(this@CoreRootService)) {
-                LogUtil.e(AppConfig.TAG, "StartCore-Root: failed to start root mode, stopping")
-                stopService()
+                LogUtil.e(AppConfig.TAG, "StartCore-Root: failed to start root mode; privacy guard retained if enabled")
+                stopSelf()
             }
         }
 
@@ -75,7 +83,7 @@ class CoreRootService : Service(), ServiceControl {
         runBlocking { setupJob?.cancelAndJoin() }
         // Remove routing rules BEFORE stopping the core so traffic is never redirected
         // to a dead listener. Synchronous on purpose — leaving rules behind breaks the net.
-        RootProxyManager.stop(this)
+        RootProxyManager.stop(this, keepPrivacy = !releaseOnDestroy && RootProxyManager.privacyGuardRequested())
         CoreServiceManager.stopCoreLoop()
     }
 
@@ -86,6 +94,13 @@ class CoreRootService : Service(), ServiceControl {
     }
 
     override fun stopService() {
+        releaseOnDestroy = true
+        stopSelf()
+    }
+
+    /** A profile/network-policy restart should not deliberately open the physical network. */
+    fun stopForRestart() {
+        releaseOnDestroy = !SettingsManager.isRootMode() || !RootProxyManager.privacyGuardRequested()
         stopSelf()
     }
 
