@@ -32,9 +32,8 @@ internal object RootAppAudit {
     suspend fun inspect(context: Context, pkg: String): Result {
         val pm = context.packageManager
         val info = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS)
-        val permissions = info.requestedPermissions.orEmpty().mapIndexed { index, name ->
-            Permission(name, (info.requestedPermissionsFlags?.getOrNull(index) ?: 0) and
-                PackageManager.REQUESTED_PERMISSION_GRANTED != 0)
+        val permissions = info.requestedPermissions.orEmpty().map { name ->
+            Permission(name, pm.checkPermission(name, pkg) == PackageManager.PERMISSION_GRANTED)
         }.sortedBy { it.name }
         val app = requireNotNull(info.applicationInfo)
         val db = context.assets.open("privacy/exodus-trackers.json").bufferedReader().use {
