@@ -6,6 +6,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.stringResource
+import com.v2ray.ang.R
+import com.v2ray.ang.ui.mobile.compose.RootPrivacyPanel
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -60,6 +66,8 @@ fun MainScreen(
     val isDarkTheme = LocalDarkTheme.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    var showPrivacy by rememberSaveable { mutableStateOf(false) }
+    if (showPrivacy) RootPrivacyPanel { showPrivacy = false }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     val searchQuery = uiState.searchQuery
     var showDelAllConfirm by remember { mutableStateOf(false) }
@@ -152,6 +160,7 @@ fun MainScreen(
         Scaffold(
             contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
             topBar = {
+                Column {
                 MainTopBar(
                     isLoading = isLoading,
                     showSearch = showSearch,
@@ -179,6 +188,13 @@ fun MainScreen(
                         }
                     }
                 )
+                FilledTonalButton(
+                    onClick = { showPrivacy = true },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                ) {
+                    Text(stringResource(R.string.local_privacy_policy_title))
+                }
+                }
             },
             floatingActionButton = {},
         ) { innerPadding ->
