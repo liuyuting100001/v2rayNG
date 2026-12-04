@@ -26,4 +26,13 @@
     <string name="local_privacy_root_unavailable">Root 权限不可用</string>
     <string name="local_privacy_policy_title">Root 隐私保护</string>
     <string name="local_privacy_policy_help">适用于 Root 模式的普通生成配置。主动断开时移除规则。</string>
+    <string name="local_privacy_audit">隐私审计</string>
+    <string name="local_privacy_audit_help">离线匹配已知 SDK 的类命名空间，仅作为线索；可能遗漏原生或混淆代码。</string>
+    <string name="local_privacy_audit_classes">已检查 %1$d 个类</string>
+    <string name="local_privacy_audit_partial">部分检查：有 APK 内容无法读取或超过扫描限制。</string>
+    <string name="local_privacy_audit_trackers">已知 SDK 匹配：%1$d</string>
+    <string name="local_privacy_audit_permissions">申请的权限</string>
+    <string name="local_privacy_audit_granted">已授权</string>
+    <string name="local_privacy_audit_not_granted">未授权</string>
+    <string name="local_privacy_audit_manage">管理权限</string>
 </resources>
