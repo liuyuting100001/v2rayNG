@@ -82,40 +82,49 @@ internal object RootPrivacyPolicy {
         selected: List<String>,
         lanShare: Boolean,
         carrier: List<String>,
+        blockCapturedInternet: Boolean = true,
     ): String = buildString {
         require(appUid > 0)
         val uids = selected.mapNotNull { it.toIntOrNull() }.filter { it >= 0 }.distinct().sorted()
         for (cmd in listOf("iptables", "ip6tables")) {
-            appendLine("$cmd -t filter -N $CHAIN 2>/dev/null || true")
-            appendLine("$cmd -t filter -F $CHAIN")
-            appendLine("$cmd -t filter -A $CHAIN -o lo -j RETURN")
-            appendLine("$cmd -t filter -A $CHAIN -o ${AppConfig.ROOT_TUN_NAME} -j RETURN")
-            appendLine("$cmd -t filter -A $CHAIN -m owner --uid-owner $appUid -j RETURN")
-            append(carrierReturns(cmd, "filter", CHAIN, carrier))
-            if (!lanShare) {
-                appendLine("$cmd -t filter -A $CHAIN -m owner --uid-owner ${AppConfig.ROOT_DNS_TETHER_UID} -j RETURN")
+            val rules = buildList {
+                add("-o lo -j RETURN")
+                add("-o ${AppConfig.ROOT_TUN_NAME} -j RETURN")
+                add("-m owner --uid-owner $appUid -j RETURN")
+                carrier.filter(::validInterface).distinct().forEach { add("-o $it -j RETURN") }
+                if (!lanShare) add("-m owner --uid-owner ${AppConfig.ROOT_DNS_TETHER_UID} -j RETURN")
+                for (proto in listOf("udp", "tcp")) add("-p $proto --dport 53 -j REJECT")
+                if (blockCapturedInternet) {
+                    val local = if (cmd == "iptables") listOf(
+                        "0.0.0.0/8", "10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16",
+                        "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/4", "255.255.255.255/32"
+                    ) else listOf("::1/128", "fe80::/10", "fc00::/7", "ff00::/8")
+                    local.forEach { add("-d $it -j RETURN") }
+                    if (cmd == "iptables") add("-p udp --sport 68 --dport 67 -j RETURN")
+                    else add("-p udp --sport 546 --dport 547 -j RETURN")
+                    if (perApp && !bypassApps) {
+                        uids.forEach { add("-m owner --uid-owner $it -j REJECT") }
+                    } else {
+                        if (perApp) uids.forEach { add("-m owner --uid-owner $it -j RETURN") }
+                        add("-j REJECT")
+                    }
+                }
             }
-            for (proto in listOf("udp", "tcp")) {
-                appendLine("$cmd -t filter -A $CHAIN -p $proto --dport 53 -j REJECT")
-            }
-            val local = if (cmd == "iptables") listOf(
-                "0.0.0.0/8", "10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16",
-                "172.16.0.0/12", "192.168.0.0/16", "224.0.0.0/4", "255.255.255.255/32"
-            ) else listOf("::1/128", "fe80::/10", "fc00::/7", "ff00::/8")
-            local.forEach { appendLine("$cmd -t filter -A $CHAIN -d $it -j RETURN") }
-            if (cmd == "iptables") {
-                appendLine("$cmd -t filter -A $CHAIN -p udp --sport 68 --dport 67 -j RETURN")
-            } else {
-                appendLine("$cmd -t filter -A $CHAIN -p udp --sport 546 --dport 547 -j RETURN")
-            }
-            if (perApp && !bypassApps) {
-                uids.forEach { appendLine("$cmd -t filter -A $CHAIN -m owner --uid-owner $it -j REJECT") }
-            } else {
-                if (perApp) uids.forEach { appendLine("$cmd -t filter -A $CHAIN -m owner --uid-owner $it -j RETURN") }
-                appendLine("$cmd -t filter -A $CHAIN -j REJECT")
-            }
-            appendLine("$cmd -t filter -D OUTPUT -j $CHAIN 2>/dev/null || true")
-            appendLine("$cmd -t filter -I OUTPUT 1 -j $CHAIN")
+            // A restore transaction replaces an already active policy without a flush-to-empty
+            // window. No global OUTPUT flush, and no fall-through when restore fails.
+            appendLine("if $cmd -t filter -C OUTPUT -j $CHAIN >/dev/null 2>&1; then")
+            appendLine("V2NG_ADD_JUMP=''")
+            appendLine("else")
+            appendLine("V2NG_ADD_JUMP='-I OUTPUT 1 -j $CHAIN'")
+            appendLine("fi")
+            appendLine("${cmd}-restore --noflush <<V2NG_EOF")
+            appendLine("*filter")
+            appendLine(":$CHAIN - [0:0]")
+            appendLine("-F $CHAIN")
+            rules.forEach { appendLine("-A $CHAIN $it") }
+            appendLine("${'$'}V2NG_ADD_JUMP")
+            appendLine("COMMIT")
+            appendLine("V2NG_EOF")
         }
     }
 
