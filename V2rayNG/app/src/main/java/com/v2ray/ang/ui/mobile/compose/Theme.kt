@@ -2,6 +2,7 @@ package com.v2ray.ang.ui.mobile.compose
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -146,7 +147,7 @@ fun resolveDarkTheme(): Boolean {
     val mode by ThemeManager.themeMode.collectAsState()
     return when (mode) {
         "1" -> false
-        "2" -> true
+        "2", "3" -> true
         else -> isSystemInDarkTheme()
     }
 }
@@ -159,8 +160,9 @@ fun AppTheme(
     content: @Composable () -> Unit
 ) {
     val dynamicColor by ThemeManager.dynamicColorEnabled.collectAsState()
+    val mode by ThemeManager.themeMode.collectAsState()
     val context = LocalContext.current
-    val colorScheme = when {
+    val baseColorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -168,6 +170,19 @@ fun AppTheme(
         darkTheme -> DarkColor
         else -> LightColor
     }
+    val colorScheme = if (mode == "3" && darkTheme) {
+        baseColorScheme.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceDim = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF101010),
+            surfaceContainer = Color(0xFF151515),
+            surfaceContainerHigh = Color(0xFF202020),
+            surfaceContainerHighest = Color(0xFF292929),
+            surfaceTint = Color.Transparent,
+        )
+    } else baseColorScheme
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -187,7 +202,7 @@ fun AppTheme(
         MaterialTheme(
             colorScheme = colorScheme
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize().background(colorScheme.background)) {
                 AppNotificationBridge()
                 content()
             }
