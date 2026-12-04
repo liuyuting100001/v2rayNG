@@ -19,6 +19,16 @@ internal object RootPrivacyPolicy {
     const val PREF_REVIEWED_SYSTEM = "local_root_reviewed_system_packages"
     private const val CHAIN = "V2NG_EGRESS_OUT"
 
+    /** The network stack may use its own APK UID on modular Android builds. */
+    fun networkValidationUids(context: Context): List<Int> {
+        val pm = context.packageManager
+        val permissions = listOf("android.permission.NETWORK_STACK", "android.permission.MAINLINE_NETWORK_STACK")
+        return pm.getInstalledApplications(0).filter { app ->
+            app.flags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0 &&
+                permissions.any { pm.checkPermission(it, app.packageName) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        }.map { it.uid }.distinct().sorted()
+    }
+
     @Suppress("DEPRECATION")
     fun carrierInterfaces(context: Context): List<String> {
         // Restricted IMS/EIMS networks may be invisible to a non-privileged app.
@@ -83,6 +93,8 @@ internal object RootPrivacyPolicy {
         lanShare: Boolean,
         carrier: List<String>,
         blockCapturedInternet: Boolean = true,
+        protectDns: Boolean = true,
+        validationUids: List<Int> = emptyList(),
     ): String = buildString {
         require(appUid > 0)
         val uids = selected.mapNotNull { it.toIntOrNull() }.filter { it >= 0 }.distinct().sorted()
@@ -93,7 +105,7 @@ internal object RootPrivacyPolicy {
                 add("-m owner --uid-owner $appUid -j RETURN")
                 carrier.filter(::validInterface).distinct().forEach { add("-o $it -j RETURN") }
                 if (!lanShare) add("-m owner --uid-owner ${AppConfig.ROOT_DNS_TETHER_UID} -j RETURN")
-                for (proto in listOf("udp", "tcp")) add("-p $proto --dport 53 -j REJECT")
+                if (protectDns) for (proto in listOf("udp", "tcp")) add("-p $proto --dport 53 -j REJECT")
                 if (blockCapturedInternet) {
                     val local = if (cmd == "iptables") listOf(
                         "0.0.0.0/8", "10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16",
@@ -102,11 +114,20 @@ internal object RootPrivacyPolicy {
                     local.forEach { add("-d $it -j RETURN") }
                     if (cmd == "iptables") add("-p udp --sport 68 --dport 67 -j RETURN")
                     else add("-p udp --sport 546 --dport 547 -j RETURN")
+                    // System infrastructure is not an ordinary app. Do not reject
+                    // Android's bound network validation, native daemons or DHCP.
+                    // Scope the guard to app UIDs of the current Android user.
+                    val userBase = appUid / 100000 * 100000
+                    val firstApp = userBase + 10000
+                    val lastApp = userBase + 99999
+                    validationUids.filter { it in firstApp..lastApp }.distinct().forEach {
+                        add("-m owner --uid-owner $it -j RETURN")
+                    }
                     if (perApp && !bypassApps) {
-                        uids.forEach { add("-m owner --uid-owner $it -j REJECT") }
+                        uids.filter { it in firstApp..lastApp }.forEach { add("-m owner --uid-owner $it -j REJECT") }
                     } else {
                         if (perApp) uids.forEach { add("-m owner --uid-owner $it -j RETURN") }
-                        add("-j REJECT")
+                        add("-m owner --uid-owner $firstApp-$lastApp -j REJECT")
                     }
                 }
             }
