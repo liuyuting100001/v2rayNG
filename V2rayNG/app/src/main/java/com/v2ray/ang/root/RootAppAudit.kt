@@ -51,7 +51,7 @@ internal object RootAppAudit {
     /** Explicit user request only; no permission flags, signature grants or shared UID changes. */
     suspend fun changePermission(context: Context, pkg: String, permission: String, grant: Boolean): Boolean {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val safe = Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")
+            val safe = Regex("[A-Za-z0-9_]+([.][A-Za-z0-9_]+)+")
             if (!safe.matches(pkg) || !safe.matches(permission)) return@withContext false
             val entry = readPermissions(context, pkg).firstOrNull { it.name == permission && it.editable }
                 ?: return@withContext false
