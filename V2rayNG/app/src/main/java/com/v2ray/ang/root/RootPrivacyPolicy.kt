@@ -12,7 +12,8 @@ import com.v2ray.ang.AppConfig
  * Reconnect after a carrier network changes; this is not a persistent boot lockdown.
  */
 internal object RootPrivacyPolicy {
-    const val PREF_EGRESS_GUARD = "local_root_egress_guard"
+    // New opt-in: never silently re-enable the incompatible legacy kill switch.
+    const val PREF_EGRESS_GUARD = "local_root_route_fallback_guard_v2"
     const val PREF_SECURE_DNS = "local_root_secure_dns"
     const val PREF_TRACKER_BLOCK = "local_root_tracker_block"
     const val PREF_TRACKER_ALLOW = "local_root_tracker_allow"
@@ -151,7 +152,7 @@ internal object RootPrivacyPolicy {
 
     fun teardown(): String = buildString {
         for (cmd in listOf("iptables", "ip6tables")) {
-            appendLine("$cmd -t filter -D OUTPUT -j $CHAIN 2>/dev/null || true")
+            appendLine("while $cmd -t filter -C OUTPUT -j $CHAIN 2>/dev/null; do $cmd -t filter -D OUTPUT -j $CHAIN || exit 1; done")
             appendLine("$cmd -t filter -F $CHAIN 2>/dev/null || true")
             appendLine("$cmd -t filter -X $CHAIN 2>/dev/null || true")
         }
