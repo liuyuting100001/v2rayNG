@@ -132,7 +132,7 @@ object CoreServiceManager {
 
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Starting core loop for ${config.remarks}")
         val result = CoreConfigManager.getV2rayConfig(service, guid)
-        LogUtil.d(AppConfig.TAG, result.content)
+        // Do not emit full runtime configurations: they contain subscription credentials.
         if (!result.status) {
             error(result.errorMessage.ifBlank { "Failed to get V2Ray config" })
         }
@@ -508,7 +508,11 @@ object CoreServiceManager {
                     val pendingResult = goAsync()
                     CoroutineScope(Dispatchers.Default).launch {
                         try {
-                            serviceControl.stopService()
+                            if (serviceControl is com.v2ray.ang.service.CoreRootService) {
+                                serviceControl.stopForRestart()
+                            } else {
+                                serviceControl.stopService()
+                            }
                             delay(500L)
                             LauncherManager.startService(serviceControl.getService())
                         } finally {
