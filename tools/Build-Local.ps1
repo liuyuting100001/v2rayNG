@@ -1,9 +1,22 @@
 # Windows local build; desktop APK only; no ADB and no signing secrets in Git.
 $ErrorActionPreference = 'Stop'
+$env:GIT_TERMINAL_PROMPT = '0'
+$env:GCM_INTERACTIVE = 'Never'
+$overallTimer = [Diagnostics.Stopwatch]::StartNew()
 $root = Split-Path $PSScriptRoot -Parent
 $log = Join-Path ([Environment]::GetFolderPath('Desktop')) 'v2rayNG-LocalBuild.txt'
 Start-Transcript -Path $log -Force
 try {
+    function Show-Stage([int]$completed, [string]$name) {
+        $total = 7
+        $width = 28
+        $filled = [int][Math]::Floor($width * $completed / $total)
+        $bar = ([string][char]0x2588 * $filled) + ([string][char]0x2591 * ($width - $filled))
+        $elapsed = $overallTimer.Elapsed.ToString('mm\:ss')
+        Write-Host ""
+        Write-Host ("  [{0}] {1}/{2} complete | {3} | {4}" -f $bar,$completed,$total,$elapsed,$name) -ForegroundColor Cyan
+    }
+    Show-Stage 0 'Check local SDK and Java'
     function Check-Exit([string]$step) {
         if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE)" }
     }
@@ -23,6 +36,7 @@ try {
     # AGP downloads missing packages when their licenses have already been accepted.
     $signer = "$sdk\build-tools\37.0.0\apksigner.bat"
 
+    Show-Stage 1 'Resolve Xray and native libraries'
     Set-Location $root
     & git submodule update --init AndroidLibXrayLite
     Check-Exit 'Xray submodule'
@@ -128,6 +142,7 @@ try {
         Save-Metadata $nativeMetaPath @{ apkSha256 = $apkHash; hashes = $hashes }
     }
 
+    Show-Stage 2 'Verify local privacy databases'
     # Public data checks every 24 hours; immutable commit URLs and local SHA256 validation.
     $privacyAssets = Join-Path $root 'V2rayNG\app\src\main\assets\privacy'
     New-Item -ItemType Directory -Force $privacyAssets | Out-Null
@@ -199,8 +214,9 @@ try {
     }
     # Confirmed by the actual Windows task listing for this project.
     # No extra Gradle task-discovery invocation; tests remain mandatory.
+    Show-Stage 3 'Gradle compilation, lint and unit tests (live task progress below)'
     $buildTimer = [Diagnostics.Stopwatch]::StartNew()
-    & .\gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=plain '-PABI_FILTERS=arm64-v8a'
+    & .\gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=rich --non-interactive '-PABI_FILTERS=arm64-v8a'
     Check-Exit 'Gradle'
     Write-Host ("Gradle build and tests: {0:N1}s" -f $buildTimer.Elapsed.TotalSeconds)
     if (!(Test-Path $signer)) {
@@ -214,6 +230,7 @@ try {
     $unsigned = Get-ChildItem 'app\build\outputs\apk\fdroid\release' -Filter '*arm64-v8a*.apk' | Select-Object -First 1
     if (!$unsigned) { throw 'Built ARM64 APK not found' }
 
+    Show-Stage 4 'Load or generate the persistent signing key'
     # Separate persistent local release key. DPAPI binds password to Windows user.
     $keystore = Join-Path $cache 'local-release.jks'
     $passwordFile = Join-Path $cache 'local-release.dpapi'
@@ -234,7 +251,9 @@ try {
     }
     $desktop = [Environment]::GetFolderPath('Desktop')
     $out = Join-Path $desktop 'v2rayNG-local-arm64.apk'
-    & $signer sign --ks $keystore --ks-key-alias local --ks-pass env:V2NG_SIGN_PASS --key-pass env:V2NG_SIGN_PASS --out $out $unsigned.FullName
+    Show-Stage 5 'Sign the APK'
+    $stagedApk = Join-Path $cache 'signed-output.partial.apk'
+    & $signer sign --ks $keystore --ks-key-alias local --ks-pass env:V2NG_SIGN_PASS --key-pass env:V2NG_SIGN_PASS --v4-signing-enabled false --out $stagedApk $unsigned.FullName
     Check-Exit 'APK signing'
     function Get-Cert($path) {
         $result = & $signer verify --print-certs $path
@@ -243,10 +262,22 @@ try {
         if ($cert.Count -ne 1) { throw 'Expected exactly one APK signer' }
         return $cert[0]
     }
-    $newCert = Get-Cert $out
+    Show-Stage 6 'Verify signature and publish desktop APK'
+    $newCert = Get-Cert $stagedApk
+    # Preserve the previous successful APK until the new one has passed verification.
+    $publishTemp = "$out.partial"
+    Copy-Item -LiteralPath $stagedApk -Destination $publishTemp -Force
+    if ((File-Hash $publishTemp) -ne (File-Hash $stagedApk)) { throw 'Desktop copy verification failed' }
+    Move-Item -LiteralPath $publishTemp -Destination $out -Force
+    Remove-Item -LiteralPath $stagedApk -Force
+    Remove-Item -LiteralPath "$out.idsig" -Force -ErrorAction SilentlyContinue
+    Show-Stage 7 'Complete'
     Write-Host "APK: $out"
     Write-Host "Local signing certificate: $newCert"
-    Write-Host 'BUILD SUCCESS: APK signed and verified. Desktop output only.'
+    Write-Host ('BUILD SUCCESS: APK signed and verified. Total: {0:N1}s' -f $overallTimer.Elapsed.TotalSeconds) -ForegroundColor Green
+} catch {
+    Write-Host ('BUILD FAILED: ' + $_.Exception.Message) -ForegroundColor Red
+    throw
 } finally {
     Remove-Item Env:V2NG_SIGN_PASS -ErrorAction SilentlyContinue
     Stop-Transcript
