@@ -124,6 +124,7 @@ fun SettingsScreen(
     var mode by rememberMmkvString(AppConfig.PREF_MODE, VPN)
     var enableRootMode by rememberMmkvBool(AppConfig.PREF_ROOT_MODE_ENABLE, false)
     var lanSharing by rememberMmkvBool(AppConfig.PREF_ROOT_LAN_SHARING, false)
+    var blockedPackages by rememberMmkvString(com.v2ray.ang.root.RootAppFirewall.PREF_BLOCKED_PACKAGES, "")
 
     var hevTunLogLevel by rememberMmkvString(AppConfig.PREF_HEV_TUNNEL_LOGLEVEL, AppConfig.DEFAULT_HEV_TUNNEL_LOGLEVEL)
     var hevTunRwTimeout by rememberMmkvString(AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT, "")
@@ -708,6 +709,12 @@ fun SettingsScreen(
                             enableRootMode = newValue
                         }
                     }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.local_root_blocked_packages),
+                    value = blockedPackages,
+                    enabled = enableRootMode,
+                    onValueChanged = { blockedPackages = it }
                 )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_root_lan_sharing),
