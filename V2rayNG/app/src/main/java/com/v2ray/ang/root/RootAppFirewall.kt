@@ -2,6 +2,7 @@ package com.v2ray.ang.root
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.pm.ApplicationInfo
 
 /**
  * Explicit app deny rules, independent of proxy/bypass selection.
@@ -12,10 +13,30 @@ internal object RootAppFirewall {
     const val PREF_BLOCKED_PACKAGES = "local_root_firewall_blocked_packages"
     private const val CHAIN = "V2NG_PRIVACY_OUT"
 
-    fun resolveBlockedUids(context: Context, packages: String): List<Int> {
+    private val protectedPackages = setOf(
+        "android", "com.android.systemui", "com.android.phone", "com.android.server.telecom",
+        "com.android.settings", "com.android.providers.telephony", "com.android.networkstack",
+        "com.android.networkstack.tethering", "com.google.android.networkstack",
+        "com.google.android.networkstack.tethering", "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller", "com.google.android.gms",
+        "com.google.android.gsf", "com.sec.imsservice", "com.sec.epdg",
+        "com.samsung.android.incallui", "com.samsung.android.app.telephonyui",
+        "com.samsung.android.mcfserver"
+    )
+    private val protectedPermissions = setOf(
+        "android.permission.MODIFY_PHONE_STATE", "android.permission.NETWORK_STACK",
+        "android.permission.MAINLINE_NETWORK_STACK", "android.permission.CONNECTIVITY_INTERNAL",
+        "android.permission.WRITE_SECURE_SETTINGS", "android.permission.CONTROL_INCALL_EXPERIENCE",
+        "android.permission.BIND_IMS_SERVICE", "android.permission.BIND_TELECOM_CONNECTION_SERVICE"
+    )
+
+    internal fun parsePackages(value: String): Set<String> =
+        value.split(',', ';', '\n', ' ').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    fun resolveBlockedUids(context: Context, packages: String, reviewedSystem: String = ""): List<Int> {
         val pm = context.packageManager
-        return packages.split(',', ';', '\n', ' ').map { it.trim() }
-            .filter { it.isNotEmpty() }.distinct().map { name ->
+        val reviewed = parsePackages(reviewedSystem)
+        return parsePackages(packages).map { name ->
                 require(name.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) {
                     "Invalid package name: $name"
                 }
@@ -32,11 +53,17 @@ internal object RootAppFirewall {
                     "Shared or unresolved UID cannot be blocked safely: $name"
                 }
                 val info = pm.getApplicationInfo(name, 0)
-                // Don't automatically cut off privileged or system applications.
-                // OEM-specific system restrictions require a separate verified policy.
-                require(info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM == 0 &&
-                    info.flags and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0) {
-                    "System package requires a separately reviewed policy: $name"
+                val isSystem = info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                require(name !in protectedPackages && info.flags and ApplicationInfo.FLAG_PERSISTENT == 0) {
+                    "Protected component: $name"
+                }
+                if (isSystem) {
+                    require(name in reviewed) { "System package requires explicit review: $name" }
+                    val permissions = pm.getPackageInfo(name, PackageManager.GET_PERMISSIONS)
+                        .requestedPermissions.orEmpty()
+                    require(permissions.none { it in protectedPermissions }) {
+                        "System component holds protected capabilities: $name"
+                    }
                 }
                 uid
             }.distinct().sorted()
