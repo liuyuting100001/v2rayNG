@@ -37,6 +37,9 @@ import com.v2ray.ang.handler.MmkvManager.rememberMmkvBool
 import com.v2ray.ang.handler.MmkvManager.rememberMmkvString
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.root.RootManager
+import com.v2ray.ang.root.RootPrivacyPolicy
+import com.v2ray.ang.ui.mobile.compose.RootPrivacyAppPicker
+import com.v2ray.ang.ui.mobile.compose.RootPrivacyMonitor
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.CollapsiblePreferenceGroupHeader
@@ -125,6 +128,13 @@ fun SettingsScreen(
     var enableRootMode by rememberMmkvBool(AppConfig.PREF_ROOT_MODE_ENABLE, false)
     var lanSharing by rememberMmkvBool(AppConfig.PREF_ROOT_LAN_SHARING, false)
     var blockedPackages by rememberMmkvString(com.v2ray.ang.root.RootAppFirewall.PREF_BLOCKED_PACKAGES, "")
+    var reviewedSystemPackages by rememberMmkvString(RootPrivacyPolicy.PREF_REVIEWED_SYSTEM, "")
+    var egressGuard by rememberMmkvBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)
+    var secureRootDns by rememberMmkvBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)
+    var trackerBlock by rememberMmkvBool(RootPrivacyPolicy.PREF_TRACKER_BLOCK, false)
+    var trackerAllow by rememberMmkvString(RootPrivacyPolicy.PREF_TRACKER_ALLOW, "")
+    var showPrivacyApps by rememberSaveable { mutableStateOf(false) }
+    var showPrivacyMonitor by rememberSaveable { mutableStateOf(false) }
 
     var hevTunLogLevel by rememberMmkvString(AppConfig.PREF_HEV_TUNNEL_LOGLEVEL, AppConfig.DEFAULT_HEV_TUNNEL_LOGLEVEL)
     var hevTunRwTimeout by rememberMmkvString(AppConfig.PREF_HEV_TUNNEL_RW_TIMEOUT, "")
@@ -710,11 +720,40 @@ fun SettingsScreen(
                         }
                     }
                 )
-                SettingsEditItem(
-                    title = stringResource(R.string.local_root_blocked_packages),
-                    value = blockedPackages,
+                SettingsSwitchItem(
+                    title = stringResource(R.string.local_privacy_guard),
+                    summary = stringResource(R.string.local_privacy_guard_help),
+                    checked = egressGuard,
                     enabled = enableRootMode,
-                    onValueChanged = { blockedPackages = it }
+                    onCheckedChange = { egressGuard = it }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.local_privacy_dns),
+                    summary = stringResource(R.string.local_privacy_dns_help),
+                    checked = secureRootDns,
+                    enabled = enableRootMode,
+                    onCheckedChange = { secureRootDns = it }
+                )
+                SettingsSwitchItem(
+                    title = stringResource(R.string.local_privacy_tracker),
+                    summary = stringResource(R.string.local_privacy_tracker_help),
+                    checked = trackerBlock,
+                    enabled = enableRootMode,
+                    onCheckedChange = { trackerBlock = it }
+                )
+                SettingsEditItem(
+                    title = stringResource(R.string.local_privacy_allow),
+                    value = trackerAllow,
+                    enabled = enableRootMode && trackerBlock,
+                    onValueChanged = { trackerAllow = it }
+                )
+                SettingsMenuItem(
+                    title = stringResource(R.string.local_privacy_apps),
+                    onClick = { showPrivacyApps = true }
+                )
+                SettingsMenuItem(
+                    title = stringResource(R.string.local_privacy_monitor),
+                    onClick = { showPrivacyMonitor = true }
                 )
                 SettingsSwitchItem(
                     title = stringResource(R.string.title_root_lan_sharing),
@@ -735,5 +774,21 @@ fun SettingsScreen(
             Spacer(modifier = Modifier.height(24.dp))
             NavigationBarsSpacer()
         }
+    }
+    if (showPrivacyApps) {
+        RootPrivacyAppPicker(
+            blocked = blockedPackages,
+            reviewed = reviewedSystemPackages,
+            onDismiss = { showPrivacyApps = false },
+            onSave = { blocked, reviewed ->
+                // Persist the explicit review before the corresponding deny list.
+                reviewedSystemPackages = reviewed
+                blockedPackages = blocked
+                showPrivacyApps = false
+            }
+        )
+    }
+    if (showPrivacyMonitor) {
+        RootPrivacyMonitor(onDismiss = { showPrivacyMonitor = false })
     }
 }
