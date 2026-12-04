@@ -3,9 +3,9 @@
     <string name="local_oled_theme">OLED 纯黑</string>
     <string name="local_root_blocked_packages">Root 防火墙：禁止联网的应用包名（逗号分隔，重连后生效）</string>
     <string name="local_privacy_guard">阻止代理流量意外直连</string>
-    <string name="local_privacy_guard_help">Root 规则生效期间保护应代理流量，保留局域网、明确直连应用及专用运营商网络。重连后生效。</string>
+    <string name="local_privacy_guard_help">保护应代理的应用流量，避免意外直连。保留系统网络基础设施和明确直连的应用。</string>
     <string name="local_privacy_dns">通过代理使用加密 DNS</string>
-    <string name="local_privacy_dns_help">经 Xray 使用身份验证的 DoH，不回退到国内明文 DNS。可能影响本地域名。</string>
+    <string name="local_privacy_dns_help">核心对已接管的 DNS 使用 TLS 验证的 DoH。应用自有 DNS 和系统原生 DNS 不一定受其控制。</string>
     <string name="local_privacy_tracker">拦截已知三星追踪域名</string>
     <string name="local_privacy_tracker_help">使用 HaGeZi 规则库，不解密 HTTPS。直接 IP 与应用自有 DNS 可能绕过域名拦截。</string>
     <string name="local_privacy_allow">追踪拦截例外域名（逗号分隔）</string>
@@ -24,7 +24,7 @@
     <string name="local_privacy_live">每 5 秒自动刷新</string>
     <string name="local_privacy_close">关闭</string>
     <string name="local_privacy_root_unavailable">Root 权限不可用</string>
-    <string name="local_privacy_policy_title">Root 隐私保护</string>
+    <string name="local_privacy_policy_title">隐私保护</string>
     <string name="local_privacy_policy_help">适用于 Root 模式的普通生成配置。主动断开时移除规则。</string>
     <string name="local_privacy_audit">隐私审计</string>
     <string name="local_privacy_audit_help">离线匹配已知 SDK 的类命名空间，仅作为线索；可能遗漏原生或混淆代码。</string>
@@ -35,4 +35,21 @@
     <string name="local_privacy_audit_granted">已授权</string>
     <string name="local_privacy_audit_not_granted">未授权</string>
     <string name="local_privacy_audit_manage">管理权限</string>
+    <string name="local_privacy_enable_root">在设置中启用 Root 模式后即可应用网络策略。</string>
+    <string name="local_privacy_apply_help">修改后立即保存，并请求重启正在运行的 Root 服务。</string>
+    <string name="local_privacy_connections">当前连接：%1$d</string>
+    <string name="local_privacy_apps_connected">应用及 UID：%1$d</string>
+    <string name="local_privacy_unknown">未知归属</string>
+    <string name="local_privacy_no_connections">暂无可识别的当前套接字</string>
+    <string name="local_privacy_details">技术详情</string>
+    <string name="local_privacy_permission_readonly">系统或安装时权限</string>
+    <string name="local_privacy_permission_change">更改权限</string>
+    <string name="local_privacy_permission_error">权限更改失败或系统拒绝</string>
+    <string name="local_privacy_permission_grant">授权</string>
+    <string name="local_privacy_permission_revoke">撤销</string>
+    <string name="local_privacy_permission_confirm">更改 %2$s 的 %1$s 权限？应用可能重启或失去部分功能。</string>
+    <string name="local_privacy_blocked">已拦截</string>
+    <string name="local_privacy_allowed">允许联网</string>
+    <string name="local_privacy_protected">受保护</string>
+    <string name="local_privacy_loading">正在读取应用</string>
 </resources>
