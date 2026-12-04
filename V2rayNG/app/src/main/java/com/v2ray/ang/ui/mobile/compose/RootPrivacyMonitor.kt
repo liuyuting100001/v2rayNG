@@ -43,9 +43,9 @@ private suspend fun networkSnapshot(context: Context): String = withContext(Disp
         echo '===== UDP sockets ====='
         ss -nupe 2>&1 || true
         for cmd in iptables ip6tables; do
-            echo "===== $cmd ====="
+            echo "===== ${'$'}cmd ====="
             for chain in V2NG_PRIVACY_OUT V2NG_EGRESS_OUT; do
-                "${' -t filter -nvxL "${' 2>&1 || true
+                "${'$'}cmd" -t filter -nvxL "${'$'}chain" 2>&1 || true
             done
         done
     """.trimIndent())
