@@ -704,6 +704,18 @@ object CoreConfigManager {
     private fun configureRootModeDns(v2rayConfig: V2rayConfig) {
         if (!SettingsManager.isRootMode()) return
 
+        // The built-in DNS module emits queries with TAG_DNS. Preserve the configured
+        // proxy/balancer target, but prevent generic destination-IP rules from taking
+        // precedence over that resolver transport. Explicit domestic DNS policy is
+        // separate (TAG_DOMESTIC_DNS) and remains unchanged.
+        val resolverRules = v2rayConfig.routing.rules.filter {
+            it.inboundTag == arrayListOf(AppConfig.TAG_DNS)
+        }
+        if (resolverRules.isNotEmpty()) {
+            v2rayConfig.routing.rules.removeAll(resolverRules.toSet())
+            v2rayConfig.routing.rules.addAll(0, resolverRules)
+        }
+
         // A later or differently scoped DNS rule does not protect the root SOCKS inbound.
         // Always put its dedicated rule before user IP/domain routing rules.
         v2rayConfig.routing.rules.add(
