@@ -195,6 +195,8 @@ dependencies {
     implementation(libs.mmkv.static)
     implementation(libs.gson)
     implementation(libs.okhttp)
+    // Google-maintained read-only DEX parser for local app tracker audits.
+    implementation("com.android.tools.smali:smali-dexlib2:3.0.9")
 
     // Reactive and Utility Libraries
     implementation(libs.kotlinx.coroutines.android)
