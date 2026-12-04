@@ -21,16 +21,43 @@ internal object RootPrivacyPolicy {
 
     @Suppress("DEPRECATION")
     fun carrierInterfaces(context: Context): List<String> {
+        // Restricted IMS/EIMS networks may be invisible to a non-privileged app.
+        // Root reads only current NetworkAgentInfo lines; no raw dump is retained or uploaded.
+        val root = RootShell.runScript(context, "privacy_carrier_networks.sh",
+            "dumpsys connectivity | grep '^[[:space:]]*NetworkAgentInfo{network{'")
+        val agents = root.output.lineSequence().filter { it.trimStart().startsWith("NetworkAgentInfo{network{") }.toList()
+        if (root.success && agents.isNotEmpty()) return parseCarrierInterfaces(agents)
+
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return emptyList()
-        return manager.allNetworks.mapNotNull { network ->
+        val networkScopes = manager.allNetworks.mapNotNull { network ->
             val caps = manager.getNetworkCapabilities(network) ?: return@mapNotNull null
-            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-                !(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_IMS) ||
-                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_EIMS))) return@mapNotNull null
-            manager.getLinkProperties(network)?.interfaceName
-        }.filter(::validInterface).distinct().sorted()
+            val iface = manager.getLinkProperties(network)?.interfaceName ?: return@mapNotNull null
+            val restricted = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_IMS) ||
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_EIMS))
+            iface to restricted
+        }
+        return exclusiveCarrierInterfaces(networkScopes)
     }
+
+    internal fun parseCarrierInterfaces(lines: List<String>): List<String> {
+        val scopes = lines.mapNotNull { line ->
+            val iface = Regex("lp\\\\{\\\\{InterfaceName:\\\\s*([A-Za-z0-9_.-]+)").find(line)?.groupValues?.get(1)
+                ?: return@mapNotNull null
+            val network = line.substringAfter("nc{[", "")
+            val transports = Regex("Transports:\\\\s*([^\\\\s]+)").find(network)?.groupValues?.get(1).orEmpty().split('&')
+            val caps = Regex("Capabilities:\\\\s*([^\\\\s]+)").find(network)?.groupValues?.get(1).orEmpty().split('&')
+            val restricted = "CELLULAR" in transports && "INTERNET" !in caps && ("IMS" in caps || "EIMS" in caps)
+            iface to restricted
+        }
+        return exclusiveCarrierInterfaces(scopes)
+    }
+
+    private fun exclusiveCarrierInterfaces(scopes: List<Pair<String, Boolean>>): List<String> =
+        scopes.groupBy({ it.first }, { it.second }).filter { (name, restricted) ->
+            validInterface(name) && restricted.isNotEmpty() && restricted.all { it }
+        }.keys.sorted()
 
     private fun validInterface(name: String): Boolean =
         name.matches(Regex("[A-Za-z0-9_.-]{1,15}")) && name != "lo" && name != AppConfig.ROOT_TUN_NAME
