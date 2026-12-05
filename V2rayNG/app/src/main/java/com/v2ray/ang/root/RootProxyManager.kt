@@ -68,12 +68,24 @@ object RootProxyManager {
     fun releasePrivacyGuard(context: Context): Boolean =
         RootShell.runScript(context, "privacy_release.sh", RootAppFirewall.teardown() + RootPrivacyPolicy.teardown()).success
 
+    @Volatile
+    var lastStartError: String? = null
+        private set
+
     fun start(context: Context): Boolean {
+        lastStartError = null
         val keepPrivacy = privacyGuardRequested()
         teardown(context, keepPrivacy)
-        val script = buildTun2socksSetup(context) ?: return false
+        val script = buildTun2socksSetup(context) ?: run {
+            lastStartError = "Root tunnel configuration failed"
+            return false
+        }
         val result = RootShell.runScript(context, "setup_rules.sh", script)
         if (!result.success) {
+            val stage = result.output.lineSequence().lastOrNull { it.startsWith("ROOT_STAGE: ") }
+                ?.removePrefix("ROOT_STAGE: ").orEmpty()
+            lastStartError = "Root setup failed (exit ${result.code})" +
+                if (stage.isNotEmpty()) ": $stage" else ""
             LogUtil.e(AppConfig.TAG, "RootProxyManager: setup failed, rolling back:\n${result.output}")
             teardown(context, keepPrivacy)
             return false
@@ -187,6 +199,7 @@ object RootProxyManager {
                 if (blockedUids.isEmpty()) append(RootAppFirewall.teardown())
                 else append(RootAppFirewall.setup(blockedUids))
             }
+            appendLine("echo 'ROOT_STAGE: launch HEV'")
             appendLine("BIN='${bin.absolutePath}'")
             // Protect the core (this app process) from the Android low-memory killer.
             // system_server keeps recomputing oom_score_adj for app processes, so a single
@@ -208,6 +221,7 @@ object RootProxyManager {
             appendLine("echo 0 > /proc/sys/net/ipv4/conf/$TUN/rp_filter 2>/dev/null || true")
             appendLine("echo 0 > /proc/sys/net/ipv4/conf/all/rp_filter 2>/dev/null || true")
             // address + default route in a dedicated table
+            appendLine("echo 'ROOT_STAGE: IPv4 policy routing'")
             appendLine("ip addr add ${AppConfig.ROOT_TUN_ADDR_V4} dev $TUN 2>/dev/null || true")
             appendLine("ip link set dev $TUN up")
             appendLine("ip route replace default dev $TUN table $TABLE")
@@ -218,6 +232,7 @@ object RootProxyManager {
             }
             // mark the device's own packets into the tun (Root mode only)
             if (captureDeviceTraffic) {
+                appendLine("echo 'ROOT_STAGE: IPv4 capture and DNS'")
                 append(buildMangleMarking("iptables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, false))
                 // DNS DNAT: rewrite DNS queries destined for LAN/private resolvers to a
                 // public IP so the core's routing engine can resolve them via the configured
@@ -234,6 +249,7 @@ object RootProxyManager {
             if (captureDeviceTraffic) {
                 // Protected sessions must not silently ignore IPv6 routing failures.
                 appendLine("set -e")
+                appendLine("echo 'ROOT_STAGE: IPv6 policy'")
                 if (ipv6) {
                     // route the device's v6 into the tun, same as v4
                     appendLine("ip -6 addr add ${AppConfig.ROOT_TUN_ADDR_V6} dev $TUN 2>/dev/null || true")
@@ -250,6 +266,15 @@ object RootProxyManager {
                 }
                 if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) {
                     append(RootPrivacyPolicy.markedEgressGuard(MARK, ipv6))
+                }
+                appendLine("echo 'ROOT_STAGE: verify capture'")
+                appendLine("kill -0 \$T2S_PID")
+                appendLine("ip link show dev $TUN | grep -q '<[^>]*UP'")
+                appendLine("iptables -t mangle -C OUTPUT -j $CHAIN")
+                if (ipv6) {
+                    appendLine("ip6tables -t mangle -C OUTPUT -j $CHAIN")
+                } else {
+                    appendLine("ip6tables -t filter -C OUTPUT -j ${AppConfig.ROOT_V6_CHAIN}")
                 }
             }
         }

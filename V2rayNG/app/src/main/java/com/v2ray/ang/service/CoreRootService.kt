@@ -10,6 +10,7 @@ import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.NotificationManager
 import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.root.RootProxyManager
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +55,7 @@ class CoreRootService : Service(), ServiceControl {
         setupJob = CoroutineScope(Dispatchers.IO).launch {
             if (!RootProxyManager.armPrivacyGuard(this@CoreRootService)) {
                 LogUtil.e(AppConfig.TAG, "StartCore-Root: privacy guard could not be armed")
+                MessageHelper.sendMsg2UI(this@CoreRootService, AppConfig.MSG_STATE_START_FAILURE, "Root routing preparation failed")
                 stopSelf()
                 return@launch
             }
@@ -66,6 +68,8 @@ class CoreRootService : Service(), ServiceControl {
             }
             if (!RootProxyManager.start(this@CoreRootService)) {
                 LogUtil.e(AppConfig.TAG, "StartCore-Root: failed to start root mode; privacy guard retained if enabled")
+                MessageHelper.sendMsg2UI(this@CoreRootService, AppConfig.MSG_STATE_START_FAILURE,
+                    RootProxyManager.lastStartError ?: "Root tunnel setup failed")
                 stopSelf()
                 return@launch
             }
