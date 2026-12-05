@@ -217,6 +217,9 @@ object CoreConfigManager {
         configureDns(configContext, v2rayConfig, policyGroupBalancerTags)
         configureLocalDns(configContext, v2rayConfig)
         configureRootModeDns(configContext.context, v2rayConfig)
+        if (SettingsManager.isVpnMode() && MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED)) {
+            prioritizeManagedDnsTransport(v2rayConfig)
+        }
 
         // (added by getDns / getCustomLocalDns) to use the balancer, then add
         // the catch-all balancer rule.
@@ -733,13 +736,7 @@ object CoreConfigManager {
         // proxy/balancer target, but prevent generic destination-IP rules from taking
         // precedence over that resolver transport. Explicit domestic DNS policy is
         // separate (TAG_DOMESTIC_DNS) and remains unchanged.
-        val resolverRules = v2rayConfig.routing.rules.filter {
-            it.inboundTag == arrayListOf(AppConfig.TAG_DNS)
-        }
-        if (resolverRules.isNotEmpty()) {
-            v2rayConfig.routing.rules.removeAll(resolverRules.toSet())
-            v2rayConfig.routing.rules.addAll(0, resolverRules)
-        }
+        prioritizeManagedDnsTransport(v2rayConfig)
 
         // A later or differently scoped DNS rule does not protect the root SOCKS inbound.
         // Always put its dedicated rule before user IP/domain routing rules.
@@ -761,6 +758,18 @@ object CoreConfigManager {
                     mux = null
                 )
             )
+        }
+    }
+
+    private fun prioritizeManagedDnsTransport(v2rayConfig: V2rayConfig) {
+        val resolverRules = v2rayConfig.routing.rules.filter {
+            it.inboundTag == arrayListOf(AppConfig.TAG_DNS)
+        }
+        if (resolverRules.isNotEmpty()) {
+            v2rayConfig.routing.rules.removeAll(resolverRules.toSet())
+            // Keep explicit port-53 interception first, before generic destination rules.
+            val interceptionCount = v2rayConfig.routing.rules.takeWhile { it.outboundTag == "dns-out" }.size
+            v2rayConfig.routing.rules.addAll(interceptionCount, resolverRules)
         }
     }
 
@@ -956,6 +965,11 @@ object CoreConfigManager {
             servers = servers,
             hosts = hosts,
             tag = AppConfig.TAG_DNS,
+            queryStrategy = ManagedDnsPolicy.queryStrategy(
+                rootMode = SettingsManager.isRootMode(),
+                vpnMode = SettingsManager.isVpnMode(),
+                ipv6Enabled = MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED),
+            ),
             disableFallbackIfMatch = true,
         )
         v2rayConfig.dns?.serveStale = MmkvManager.decodeSettingsBool(AppConfig.PREF_DNS_SERVE_STALE, false) == true

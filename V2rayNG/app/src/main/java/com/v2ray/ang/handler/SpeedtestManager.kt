@@ -54,8 +54,15 @@ object SpeedtestManager {
     }
 
     fun getRemoteIPInfo(): RemoteEndpointInfo? {
-        val url = MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)
+        val configuredUrl = MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)
             .takeIf { !it.isNullOrBlank() } ?: AppConfig.IP_API_URL
+        // This is an HTTP-proxy exit probe, not the address of the upstream node.
+        // Keep explicitly configured providers intact. For the built-in provider,
+        // match the IPv4-only device policy instead of letting the remote resolver choose AAAA.
+        val url = ExitProbePolicy.endpoint(
+            configuredUrl,
+            MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED),
+        )
 
         val proxyUsername = SettingsManager.getSocksUsername()
         val proxyPassword = SettingsManager.getSocksPassword()

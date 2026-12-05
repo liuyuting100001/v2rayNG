@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -401,9 +402,10 @@ private fun ServerListItem(
         onClick = { actions.select(row.guid) },
         modifier = Modifier.fillMaxWidth().padding(horizontal = if (doubleColumnDisplay) 8.dp else 16.dp, vertical = 4.dp)
             .semantics { if (selectedStateDescription != null) stateDescription = selectedStateDescription },
-        color = if (isSelected) scheme.secondaryContainer else scheme.surfaceContainerLow,
-        contentColor = if (isSelected) scheme.onSecondaryContainer else scheme.onSurface,
-        shape = MaterialTheme.shapes.large
+        color = if (isSelected) scheme.primaryContainer else scheme.surface,
+        contentColor = if (isSelected) scheme.onPrimaryContainer else scheme.onSurface,
+        shape = MaterialTheme.shapes.large,
+        border = if (isSelected) null else BorderStroke(1.dp, scheme.outlineVariant)
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
