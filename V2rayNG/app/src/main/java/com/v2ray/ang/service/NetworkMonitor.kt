@@ -27,6 +27,7 @@ class NetworkMonitor(
     private val connectivity: ConnectivityManager,
     private val onUnderlyingNetworksChanged: (Array<Network>?) -> Unit,
     private val onHandover: () -> Unit,
+    private val observeDefault: Boolean = false,
 ) {
     private companion object {
         const val HANDOVER_DEBOUNCE_MS = 1000L
@@ -65,11 +66,11 @@ class NetworkMonitor(
 
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
             // it's a good idea to refresh capabilities
-            onUnderlyingNetworksChanged(arrayOf(network))
+            if (network == upstream) onUnderlyingNetworksChanged(arrayOf(network))
         }
 
         override fun onLost(network: Network) {
-            onUnderlyingNetworksChanged(null)
+            if (network == upstream) onUnderlyingNetworksChanged(null)
         }
     }
 
@@ -79,7 +80,8 @@ class NetworkMonitor(
     fun register() {
         if (registered) return
         try {
-            connectivity.requestNetwork(request, callback)
+            if (observeDefault) connectivity.registerDefaultNetworkCallback(callback)
+            else connectivity.requestNetwork(request, callback)
             registered = true
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "NetworkMonitor: Failed to request network", e)
@@ -108,7 +110,7 @@ class NetworkMonitor(
         handoverJob = CoroutineScope(Dispatchers.IO).launch {
             try {
                 delay(HANDOVER_DEBOUNCE_MS)
-                onHandover()
+                if (registered && upstream == network) onHandover()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
