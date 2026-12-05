@@ -124,5 +124,11 @@ class RootProxyManagerTest {
         assertTrue(check.contains("FIB table does not exist"))
         assertTrue(check.contains("^-N"))
         assertTrue(check.contains("lookup"))
+        val cleanup = RootCleanupPolicy.removeOwnedFirewall("utun7788", "CORE_FILTER", "CORE6_FILTER",
+            "CORE_DNS_OUT", "CORE_DNS", "CORE_FWD", "CORE6_FWD", "CORE6_PRE")
+        assertTrue(cleanup.contains("read_owned_table"))
+        assertTrue(cleanup.contains("grep -Fxq"))
+        assertTrue(cleanup.contains("remove_owned_chain iptables mangle OUTPUT CORE_FILTER"))
+        assertFalse(cleanup.contains("-F OUTPUT"))
     }
 }

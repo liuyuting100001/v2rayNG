@@ -27,6 +27,57 @@ if [ "${'$'}cleanup_failed" -eq 0 ]; then rm -f "${'$'}HEV_PIDFILE"; fi
 """.trimIndent())
     }
 
+    /** Read each table once; remove only known chain definitions and their exact jumps. */
+    fun removeOwnedFirewall(tun: String, ipv4Mangle: String, ipv6Blackhole: String,
+                            dnsOut: String, tetherDns: String, tetherForward: String,
+                            v6Forward: String, v6Prerouting: String): String = buildString {
+        appendLine("""
+read_owned_table() {
+    snapshot=${'$'}("${'$'}1" -w 2 -t "${'$'}2" -S 2>&1); rc=${'$'}?
+    if [ "${'$'}rc" -ne 0 ]; then
+        if [ "${'$'}1" = ip6tables ] && [ "${'$'}2" = nat ] && echo "${'$'}snapshot" | grep -qi "Table does not exist"; then snapshot=""; return 0; fi
+        echo "ROOT_CLEANUP: cannot read ${'$'}1 ${'$'}2"; cleanup_failed=1; snapshot=""; return 1
+    fi
+}
+remove_owned_chain() {
+    fw="${'$'}1"; table="${'$'}2"; parent="${'$'}3"; chain="${'$'}4"
+    if ! printf "%s\n" "${'$'}snapshot" | grep -Fxq -- "-N ${'$'}chain"; then return 0; fi
+    count=${'$'}(printf "%s\n" "${'$'}snapshot" | grep -Fxc -- "-A ${'$'}parent -j ${'$'}chain")
+    while [ "${'$'}count" -gt 0 ]; do
+        "${'$'}fw" -w 2 -t "${'$'}table" -D "${'$'}parent" -j "${'$'}chain" || { cleanup_failed=1; break; }
+        count=${'$'}((count-1))
+    done
+    "${'$'}fw" -w 2 -t "${'$'}table" -F "${'$'}chain" || cleanup_failed=1
+    "${'$'}fw" -w 2 -t "${'$'}table" -X "${'$'}chain" || cleanup_failed=1
+}
+""".trimIndent())
+        for (fw in listOf("iptables", "ip6tables")) {
+            appendLine("read_owned_table $fw mangle")
+            appendLine("remove_owned_chain $fw mangle OUTPUT $ipv4Mangle")
+            if (fw == "ip6tables") {
+                appendLine("remove_owned_chain $fw mangle PREROUTING $v6Prerouting")
+            } else {
+                // The old sharing setup installed this exact MSS rule in the built-in chain.
+                appendLine("i=0; if echo \"\$snapshot\" | grep -Eq -- '-o $tun .* -j TCPMSS'; then")
+                appendLine("while [ \"\$i\" -lt 16 ] && iptables -w 2 -t mangle -C FORWARD -o $tun -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1350 2>/dev/null; do")
+                appendLine("iptables -w 2 -t mangle -D FORWARD -o $tun -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1350 || { cleanup_failed=1; break; }; i=\$((i+1)); done; fi")
+            }
+            appendLine("remove_owned_chain $fw mangle POSTROUTING V2NG_EGRESS_OUT")
+            appendLine("read_owned_table $fw filter")
+            if (fw == "ip6tables") {
+                appendLine("remove_owned_chain $fw filter OUTPUT $ipv6Blackhole")
+                appendLine("remove_owned_chain $fw filter FORWARD $v6Forward")
+            } else {
+                appendLine("remove_owned_chain $fw filter FORWARD $tetherForward")
+            }
+            appendLine("remove_owned_chain $fw filter OUTPUT V2NG_EGRESS_OUT")
+            appendLine("remove_owned_chain $fw filter OUTPUT V2NG_PRIVACY_OUT")
+            appendLine("read_owned_table $fw nat")
+            appendLine("remove_owned_chain $fw nat OUTPUT $dnsOut")
+            if (fw == "iptables") appendLine("remove_owned_chain $fw nat PREROUTING $tetherDns")
+        }
+    }
+
     /** Inspect the six firewall tables once; skip destructive no-op calls on a clean start. */
     fun inspect(tun: String, table: String, chains: List<String>): String = buildString {
         appendLine("TUN_NAME=" + tun.toSingleQuotedYamlScalar())

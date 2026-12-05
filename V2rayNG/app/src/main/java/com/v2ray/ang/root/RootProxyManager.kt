@@ -615,16 +615,9 @@ object RootProxyManager {
                 appendLine("if [ ! -e '$pidFile' ] && [ ! -e '$oomGuardPid' ] && ! pidof libhevsockstun.so >/dev/null 2>&1 && check_clean; then")
                 appendLine("echo 'ROOT_CLEANUP: already clean'; exit 0; fi")
             }
-            // mangle (TUN2SOCKS), both families
-            for (cmd in listOf("iptables", "ip6tables")) {
-                appendLine("i=0; while [ \$i -lt 16 ] && $cmd -t mangle -C OUTPUT -j $CHAIN 2>/dev/null; do $cmd -t mangle -D OUTPUT -j $CHAIN 2>/dev/null || break; i=\$((i+1)); done")
-                appendLine("$cmd -t mangle -F $CHAIN 2>/dev/null || true")
-                appendLine("$cmd -t mangle -X $CHAIN 2>/dev/null || true")
-            }
-            // IPv6 blackhole chain (only set up when v6 is disabled; harmless if absent)
-            appendLine("i=0; while [ \$i -lt 16 ] && ip6tables -t filter -C OUTPUT -j ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null; do ip6tables -t filter -D OUTPUT -j ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
-            appendLine("ip6tables -t filter -F ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || true")
-            appendLine("ip6tables -t filter -X ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || true")
+            append(RootCleanupPolicy.removeOwnedFirewall(TUN, CHAIN, AppConfig.ROOT_V6_CHAIN,
+                AppConfig.ROOT_DNS_OUT_CHAIN, AppConfig.ROOT_DNS_CHAIN, AppConfig.ROOT_FWD_CHAIN,
+                AppConfig.ROOT_V6_FWD_CHAIN, AppConfig.ROOT_V6_PRE_CHAIN))
             // routing rule + table
             appendLine("i=0; while [ \$i -lt 16 ] && ip rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
             appendLine("i=0; while [ \$i -lt 16 ] && ip -6 rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
@@ -634,28 +627,6 @@ object RootProxyManager {
             }
             appendLine("ip route flush table $TABLE 2>/dev/null || true")
             appendLine("ip -6 route flush table $TABLE 2>/dev/null || true")
-            // LAN / tethering sharing (always cleaned, harmless if it was never set up)
-            appendLine("i=0; while [ \$i -lt 16 ] && iptables -C FORWARD -j ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null; do iptables -D FORWARD -j ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
-            appendLine("iptables -F ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null || true")
-            appendLine("iptables -X ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null || true")
-            appendLine("i=0; while [ \$i -lt 16 ] && iptables -t mangle -C FORWARD -o $TUN -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1350 2>/dev/null; do iptables -t mangle -D FORWARD -o $TUN -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1350 2>/dev/null || break; i=\$((i+1)); done")
-            appendLine("i=0; while [ \$i -lt 16 ] && iptables -t nat -C PREROUTING -j ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null; do iptables -t nat -D PREROUTING -j ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
-            appendLine("iptables -t nat -F ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null || true")
-            appendLine("iptables -t nat -X ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null || true")
-            // device DNS DNAT chain (root mode)
-            appendLine("i=0; while [ \$i -lt 16 ] && iptables -t nat -C OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null; do iptables -t nat -D OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
-            appendLine("iptables -t nat -F ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
-            appendLine("iptables -t nat -X ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
-            appendLine("i=0; while [ \$i -lt 16 ] && ip6tables -t nat -C OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null; do ip6tables -t nat -D OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
-            appendLine("ip6tables -t nat -F ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
-            appendLine("ip6tables -t nat -X ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
-            // IPv6 LAN-sharing chains (forward accept/reject + forwarded-client marking)
-            appendLine("i=0; while [ \$i -lt 16 ] && ip6tables -C FORWARD -j ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null; do ip6tables -D FORWARD -j ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
-            appendLine("ip6tables -F ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null || true")
-            appendLine("ip6tables -X ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null || true")
-            appendLine("i=0; while [ \$i -lt 16 ] && ip6tables -t mangle -C PREROUTING -j ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null; do ip6tables -t mangle -D PREROUTING -j ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
-            appendLine("ip6tables -t mangle -F ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || true")
-            appendLine("ip6tables -t mangle -X ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || true")
             // Match the actual rules we installed, never delete an OEM rule by priority alone.
             for (rule in listOf(
                 "iif lo goto 6000 pref 5000", "iif $TUN lookup main suppress_prefixlength 0 pref 5010",
@@ -664,9 +635,6 @@ object RootProxyManager {
                 "from 10.0.0.0/8 lookup $TABLE pref 5030", "from 172.16.0.0/12 lookup $TABLE pref 5040",
                 "from 192.168.0.0/16 lookup $TABLE pref 5050", "nop pref 6000"
             )) appendLine("ip rule del $rule 2>/dev/null || true")
-            // Detach privacy rules after the marking rules have been removed.
-            append(RootAppFirewall.teardown().replace("|| exit 1; done", "|| break; done"))
-            append(RootPrivacyPolicy.teardown().replace("|| exit 1; done", "|| break; done"))
             // tun device down + helper process
             appendLine("ip link set dev $TUN down 2>/dev/null || true")
             append(RootCleanupPolicy.retireHev(TUN, File(runDir, "tun2socks.yml").absolutePath, pidFile))
