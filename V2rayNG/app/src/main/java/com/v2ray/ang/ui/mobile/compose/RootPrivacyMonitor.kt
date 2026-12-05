@@ -77,10 +77,12 @@ private suspend fun networkSnapshot(context: Context): String = withContext(Disp
         iptables -t mangle -nvxL CORE_FILTER 2>&1 || true
         iptables -t nat -nvxL CORE_DNS_OUT 2>&1 || true
         iptables -t filter -nvxL V2NG_PRIVACY_OUT 2>&1 || true
+        iptables -t mangle -nvxL V2NG_EGRESS_OUT 2>&1 || true
         iptables -t filter -nvxL V2NG_EGRESS_OUT 2>&1 || true
         ip6tables -t mangle -nvxL CORE_FILTER 2>&1 || true
         ip6tables -t nat -nvxL CORE_DNS_OUT 2>&1 || true
         ip6tables -t filter -nvxL V2NG_PRIVACY_OUT 2>&1 || true
+        ip6tables -t mangle -nvxL V2NG_EGRESS_OUT 2>&1 || true
         ip6tables -t filter -nvxL V2NG_EGRESS_OUT 2>&1 || true
     """.trimIndent())
     val cache = mutableMapOf<Int, String>()

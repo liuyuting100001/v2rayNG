@@ -61,4 +61,30 @@ class RootPrivacyPolicyTest {
         assertNull(RootAppAudit.literalNamespace("com.example.*"))
         assertNull(RootAppAudit.literalNamespace("com.example.(a|b)"))
     }
+
+    @Test fun markedGuardUsesFinalEgressForBothAddressFamilies() {
+        val mark = "0x01000000/0x01000000"
+        val script = RootPrivacyPolicy.markedEgressGuard(mark, true)
+        for (cmd in listOf("iptables", "ip6tables")) {
+            assertTrue(script.lineSequence().any { it == "$cmd -t mangle -I POSTROUTING 1 -j V2NG_EGRESS_OUT" })
+            assertTrue(script.lineSequence().any {
+                it == "$cmd -t mangle -A V2NG_EGRESS_OUT -m mark --mark $mark ! -o utun7788 -j DROP"
+            })
+            assertTrue(script.lineSequence().any { it == "$cmd -t mangle -C POSTROUTING -j V2NG_EGRESS_OUT" })
+        }
+        assertFalse(script.contains("-t filter"))
+        assertFalse(script.contains("-j REJECT"))
+        assertFalse(RootPrivacyPolicy.markedEgressGuard(mark, false).contains("ip6tables"))
+    }
+
+    @Test fun teardownRemovesBothLegacyAndFinalEgressGuards() {
+        val script = RootPrivacyPolicy.teardown()
+        for (cmd in listOf("iptables", "ip6tables")) {
+            assertTrue(script.contains("$cmd -t filter -D OUTPUT -j V2NG_EGRESS_OUT"))
+            assertTrue(script.contains("$cmd -t mangle -D POSTROUTING -j V2NG_EGRESS_OUT"))
+            assertTrue(script.contains("$cmd -t mangle -X V2NG_EGRESS_OUT"))
+        }
+        assertFalse(script.contains("-F OUTPUT"))
+        assertFalse(script.contains("-F POSTROUTING"))
+    }
 }

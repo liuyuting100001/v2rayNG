@@ -150,16 +150,20 @@ internal object RootPrivacyPolicy {
         }
     }
 
-    /** Reject only packets already classified for the proxy and unexpectedly routed outside TUN.
-     * The core's intentional direct outbound, LAN and explicit bypasses remain unaffected.
+    /** Drop marked packets only if their final routed egress is not the TUN.
+     * LOCAL_OUT hook state can retain the original output device even after mangle/OUTPUT
+     * reroutes the skb. Checking that interface in filter/OUTPUT rejects valid traffic.
+     * POSTROUTING receives the routed device. DROP is valid there; REJECT is not.
+     * Unmarked direct outbounds and explicit bypasses retain their existing policy.
      */
     fun markedEgressGuard(mark: String, ipv6: Boolean): String = buildString {
         require(mark == "0x01000000/0x01000000")
         for (cmd in if (ipv6) listOf("iptables", "ip6tables") else listOf("iptables")) {
-            appendLine("$cmd -t filter -N $CHAIN 2>/dev/null || true")
-            appendLine("$cmd -t filter -F $CHAIN")
-            appendLine("$cmd -t filter -A $CHAIN -m mark --mark $mark ! -o ${AppConfig.ROOT_TUN_NAME} -j REJECT")
-            appendLine("$cmd -t filter -I OUTPUT 1 -j $CHAIN")
+            appendLine("$cmd -t mangle -N $CHAIN 2>/dev/null || true")
+            appendLine("$cmd -t mangle -F $CHAIN")
+            appendLine("$cmd -t mangle -A $CHAIN -m mark --mark $mark ! -o ${AppConfig.ROOT_TUN_NAME} -j DROP")
+            appendLine("$cmd -t mangle -I POSTROUTING 1 -j $CHAIN")
+            appendLine("$cmd -t mangle -C POSTROUTING -j $CHAIN")
         }
     }
 
@@ -168,6 +172,10 @@ internal object RootPrivacyPolicy {
             appendLine("while $cmd -t filter -C OUTPUT -j $CHAIN 2>/dev/null; do $cmd -t filter -D OUTPUT -j $CHAIN || exit 1; done")
             appendLine("$cmd -t filter -F $CHAIN 2>/dev/null || true")
             appendLine("$cmd -t filter -X $CHAIN 2>/dev/null || true")
+            // Remove both the legacy OUTPUT guard and the current final-egress guard.
+            appendLine("while $cmd -t mangle -C POSTROUTING -j $CHAIN 2>/dev/null; do $cmd -t mangle -D POSTROUTING -j $CHAIN || exit 1; done")
+            appendLine("$cmd -t mangle -F $CHAIN 2>/dev/null || true")
+            appendLine("$cmd -t mangle -X $CHAIN 2>/dev/null || true")
         }
     }
 }

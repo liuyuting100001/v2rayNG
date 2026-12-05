@@ -265,6 +265,7 @@ object RootProxyManager {
                     append(buildV6Blackhole(appUid, perAppEnabled, bypassApps, selectedUids, carrierInterfaces))
                 }
                 if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) {
+                    appendLine("echo 'ROOT_STAGE: final egress guard'")
                     append(RootPrivacyPolicy.markedEgressGuard(MARK, ipv6))
                 }
                 appendLine("echo 'ROOT_STAGE: verify capture'")
