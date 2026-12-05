@@ -53,7 +53,13 @@ object LauncherManager {
 
     fun stopService(context: Context) {
         //context.toast(R.string.toast_services_stop)
-        MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, "")
+        if (SettingsManager.isRootMode()) {
+            MessageHelper.sendMsg2ServiceForResult(context, AppConfig.MSG_STATE_STOP, "") { handled ->
+                if (!handled) MessageHelper.stopRootService(context)
+            }
+        } else {
+            MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, "")
+        }
     }
 
     /** Restarts the active daemon without starting a stopped service. */
