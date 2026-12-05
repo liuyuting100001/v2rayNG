@@ -2,15 +2,15 @@
 <resources>
     <string name="local_oled_theme">OLED 纯黑</string>
     <string name="local_root_blocked_packages">Root 防火墙：禁止联网的应用包名（逗号分隔，重连后生效）</string>
-    <string name="local_privacy_guard">代理路由故障保护（实验）</string>
-    <string name="local_privacy_guard_help">专用代理路由失效时，阻止已标记的流量回落直连。不是全局断网保护。</string>
-    <string name="local_privacy_dns">通过代理使用加密 DNS</string>
-    <string name="local_privacy_dns_help">核心对已接管的 DNS 使用 TLS 验证的 DoH。应用自有 DNS 和系统原生 DNS 不一定受其控制。</string>
-    <string name="local_privacy_tracker">拦截已知三星追踪域名</string>
-    <string name="local_privacy_tracker_help">使用 HaGeZi 规则库，不解密 HTTPS。直接 IP 与应用自有 DNS 可能绕过域名拦截。</string>
-    <string name="local_privacy_allow">追踪拦截例外域名（逗号分隔）</string>
+    <string name="local_privacy_guard">防止意外直连</string>
+    <string name="local_privacy_guard_help">拦截已接管流量的异常直连。</string>
+    <string name="local_privacy_dns">代理加密 DNS</string>
+    <string name="local_privacy_dns_help">远程解析使用 DoH，国内解析保留路由策略。</string>
+    <string name="local_privacy_tracker">拦截三星追踪</string>
+    <string name="local_privacy_tracker_help">使用 HaGeZi 域名规则。</string>
+    <string name="local_privacy_allow">追踪例外名单</string>
     <string name="local_privacy_apps">应用隐私防火墙</string>
-    <string name="local_privacy_apps_help">选中的应用在 Root 规则生效时禁止联网，不受代理或直连设置影响。共享及受保护的 UID 无法选中。</string>
+    <string name="local_privacy_apps_help">选择允许联网的应用。</string>
     <string name="local_privacy_search">搜索应用、包名或 UID</string>
     <string name="local_privacy_system_only">仅显示系统应用</string>
     <string name="local_privacy_selected">已禁止联网：%1$d 个应用</string>
@@ -27,7 +27,7 @@
     <string name="local_privacy_policy_title">隐私保护</string>
     <string name="local_privacy_policy_help">适用于 Root 模式的普通生成配置。主动断开时移除规则。</string>
     <string name="local_privacy_audit">隐私审计</string>
-    <string name="local_privacy_audit_help">离线匹配已知 SDK 的类命名空间，仅作为线索；可能遗漏原生或混淆代码。</string>
+    <string name="local_privacy_audit_help">查看追踪 SDK 和应用权限。</string>
     <string name="local_privacy_audit_classes">已检查 %1$d 个类</string>
     <string name="local_privacy_audit_partial">部分检查：有 APK 内容无法读取或超过扫描限制。</string>
     <string name="local_privacy_audit_trackers">已知 SDK 匹配：%1$d</string>
@@ -36,7 +36,7 @@
     <string name="local_privacy_audit_not_granted">未授权</string>
     <string name="local_privacy_audit_manage">管理权限</string>
     <string name="local_privacy_enable_root">在设置中启用 Root 模式后即可应用网络策略。</string>
-    <string name="local_privacy_apply_help">修改后立即保存，并请求重启正在运行的 Root 服务。</string>
+    <string name="local_privacy_apply_help">修改后自动重启服务。</string>
     <string name="local_privacy_connections">当前连接：%1$d</string>
     <string name="local_privacy_apps_connected">应用及 UID：%1$d</string>
     <string name="local_privacy_unknown">未知归属</string>
