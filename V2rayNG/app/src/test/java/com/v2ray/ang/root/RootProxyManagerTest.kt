@@ -60,4 +60,24 @@ class RootProxyManagerTest {
         assertTrue(off.indexOf(tether) in 0 until off.indexOf("--dport 53"))
         assertFalse(on.contains(tether))
     }
+
+    @Test
+    fun `capture preserves Android network marks and only marks TCP and UDP`() {
+        for (family in listOf("iptables", "ip6tables")) {
+            val script = RootProxyManager.buildMangleMarking(family, 10100, false, false, emptyList(), false)
+            val marking = script.lineSequence().filter { it.contains("--set-xmark") }.toList()
+            assertTrue(marking.isNotEmpty())
+            assertTrue(marking.all { it.endsWith("--set-xmark 0x01000000/0x01000000") })
+            assertTrue(marking.all { it.contains("-p tcp ") || it.contains("-p udp ") })
+        }
+    }
+
+    @Test
+    fun `fallback rule applies only to marked packets after the proxy route`() {
+        assertEquals("ip rule add fwmark 0x01000000/0x01000000 priority 1001 unreachable",
+            RootProxyManager.markedRouteFallback("ip"))
+        assertEquals("ip -6 rule add fwmark 0x01000000/0x01000000 priority 1001 unreachable",
+            RootProxyManager.markedRouteFallback("ip -6"))
+    }
+
 }
