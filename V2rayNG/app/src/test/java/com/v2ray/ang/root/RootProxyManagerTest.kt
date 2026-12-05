@@ -155,4 +155,32 @@ class RootProxyManagerTest {
         assertTrue(script.contains("ROOT_STAGE: cleanup"))
         assertFalse(script.contains("-F OUTPUT"))
     }
+
+    @Test
+    fun `HEV polling uses process generation and does not repeat ownership scans`() {
+        val script = RootCleanupPolicy.retireHev("utun7788", "/data/test/tun2socks.yml", "/data/test/tun2socks.pid")
+        assertTrue(script.contains("hev_identity()"))
+        assertTrue(script.contains("/stat"))
+        assertTrue(script.contains("hev_seen"))
+        assertTrue(script.contains("same_hev"))
+        assertTrue(script.contains("sleep 0.02"))
+        assertTrue(script.contains("sleep 0.025"))
+        assertFalse(script.contains("while owns_hev"))
+        assertTrue(script.indexOf("owns_hev \"\$pid\" && same_hev") < script.indexOf("kill \"\$pid\""))
+    }
+
+    @Test
+    fun `cleanup phase parser reports completed monotonic intervals only`() {
+        val log = """
+            ROOT_PHASE: preflight 100.00
+            ROOT_PHASE: firewall 100.10
+            ROOT_PHASE: routing 100.35
+            ROOT_PHASE: hev 100.40
+            unrelated text
+            ROOT_PHASE: tun 100.60
+        """.trimIndent()
+        assertEquals(listOf("preflight" to 100L, "firewall" to 250L,
+            "routing" to 50L, "hev" to 200L), completedRootPhases(log))
+        assertTrue(completedRootPhases("ROOT_PHASE: hev 12.00\nROOT_PHASE: done 11.00").isEmpty())
+    }
 }
