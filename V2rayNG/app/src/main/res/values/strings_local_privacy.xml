@@ -71,4 +71,5 @@
     <string name="local_menu_manual_section">Create manually</string>
     <string name="local_menu_connection_section">Connection and tests</string>
     <string name="local_menu_manage_section">Manage configurations</string>
+    <string name="local_menu_retest">Test again</string>
 </resources>
