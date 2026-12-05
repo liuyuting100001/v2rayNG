@@ -80,4 +80,22 @@ class RootProxyManagerTest {
             RootProxyManager.markedRouteFallback("ip -6"))
     }
 
+
+    @Test
+    fun `root compatibility mode disables jumbo TSO and fast open`() {
+        val config = RootProxyManager.buildHevConfig(null, null, 10808, true, 1500, false, rootCapture = true)
+        assertTrue(config.contains("jumbo: false"))
+        assertTrue(config.contains("tso: false"))
+        assertTrue(config.contains("tcp-fastopen: false"))
+    }
+
+    @Test
+    fun `guard rejects only marked traffic outside tun`() {
+        val rules = RootPrivacyPolicy.markedEgressGuard("0x01000000/0x01000000", true)
+        val rejects = rules.lineSequence().filter { it.endsWith("-j REJECT") }.toList()
+        assertEquals(2, rejects.size)
+        assertTrue(rejects.all { it.contains("-m mark --mark 0x01000000/0x01000000 ! -o utun7788") })
+        assertFalse(rules.contains("--uid-owner"))
+    }
+
 }
