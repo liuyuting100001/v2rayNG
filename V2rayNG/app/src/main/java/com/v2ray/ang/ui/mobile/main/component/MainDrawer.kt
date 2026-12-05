@@ -3,6 +3,7 @@ package com.v2ray.ang.ui.mobile.main.component
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,6 +73,7 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
     ModalDrawerSheet(
         drawerState = drawerState,
         modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth(0.85f),
+        drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
         drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
@@ -81,7 +83,7 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(88.dp)
+                    .height(72.dp)
                 , color = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
                 Row(
@@ -95,7 +97,7 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
                     Image(
                         painter = painterResource(R.mipmap.ic_launcher_foreground),
                         contentDescription = null,
-                        modifier = Modifier.size(42.dp),
+                        modifier = Modifier.size(32.dp),
                         colorFilter = if (isDarkTheme) {
                             ColorFilter.tint(Color.White, BlendMode.SrcIn)
                         } else {
