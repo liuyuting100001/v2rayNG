@@ -147,8 +147,8 @@ object RootProxyManager {
         val lanShare = forceLanShare || MmkvManager.decodeSettingsBool(AppConfig.PREF_ROOT_LAN_SHARING)
         val corePid = Process.myPid()
 
-        // Root mode is traversing the physical Android link; avoid jumbo packets and TSO.
-        val config = buildHevConfig(socksUsername, socksPassword, port, ipv6, SettingsManager.getVpnMtu().coerceAtMost(1500), lanShare, rootCapture = captureDeviceTraffic)
+        // Use upstream local-TUN performance settings; LAN forwarding alone needs the offload workaround.
+        val config = buildHevConfig(socksUsername, socksPassword, port, ipv6, SettingsManager.getVpnMtu(), lanShare)
         if (!writeHevConfig(cfgFile, config)) {
             return null
         }
@@ -269,7 +269,6 @@ object RootProxyManager {
         ipv6: Boolean,
         mtu: Int,
         lanSharing: Boolean,
-        rootCapture: Boolean = false,
     ): String {
         val v4 = AppConfig.ROOT_TUN_ADDR_V4.substringBefore("/")
         val v6 = AppConfig.ROOT_TUN_ADDR_V6.substringBefore("/")
@@ -278,12 +277,12 @@ object RootProxyManager {
             appendLine("  name: '$TUN'")
             appendLine("  mtu: $mtu")
             appendLine("  multi-queue: true")
-            if (lanSharing || rootCapture) {
+            if (lanSharing) {
                 // VNET setup or TCP-GSO EINVAL on Android can leave IPv6 packets above the LAN MTU.
                 // Remove when both fallback forwarding tests pass with jumbo and TSO enabled.
                 appendLine("  offload:")
                 appendLine("    jumbo: false")
-                if (ipv6 || rootCapture) appendLine("    tso: false")
+                if (ipv6) appendLine("    tso: false")
             }
             appendLine("  ipv4: '$v4'")
             if (ipv6) appendLine("  ipv6: '$v6'")
@@ -295,7 +294,7 @@ object RootProxyManager {
                 appendLine("  username: ${socksUsername.toSingleQuotedYamlScalar()}")
                 appendLine("  password: ${socksPassword.toSingleQuotedYamlScalar()}")
             }
-            appendLine("  tcp-fastopen: ${!rootCapture}")
+            appendLine("  tcp-fastopen: true")
         }
     }
 
