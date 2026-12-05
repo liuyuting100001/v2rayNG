@@ -33,7 +33,6 @@ object RootProxyManager {
     private const val TUN = AppConfig.ROOT_TUN_NAME
     private const val TABLE = AppConfig.ROOT_ROUTE_TABLE
     private const val PRIORITY = AppConfig.ROOT_RULE_PRIORITY
-    private const val FWMARK = AppConfig.ROOT_FWMARK
     // AOSP netd uses the low bits for netId, permissions and socket flags.
     // As in Box for Root, reserve a single masked bit instead of replacing them.
     private const val MARK = "0x01000000/0x01000000"
@@ -148,7 +147,8 @@ object RootProxyManager {
         val lanShare = forceLanShare || MmkvManager.decodeSettingsBool(AppConfig.PREF_ROOT_LAN_SHARING)
         val corePid = Process.myPid()
 
-        val config = buildHevConfig(socksUsername, socksPassword, port, ipv6, SettingsManager.getVpnMtu(), lanShare)
+        // Root mode is traversing the physical Android link; avoid jumbo packets and TSO.
+        val config = buildHevConfig(socksUsername, socksPassword, port, ipv6, SettingsManager.getVpnMtu().coerceAtMost(1500), lanShare, rootCapture = captureDeviceTraffic)
         if (!writeHevConfig(cfgFile, config)) {
             return null
         }
@@ -248,6 +248,9 @@ object RootProxyManager {
                     // fall back to v4-through-proxy, matching what a v4-only VpnService does.
                     append(buildV6Blackhole(appUid, perAppEnabled, bypassApps, selectedUids, carrierInterfaces))
                 }
+                if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) {
+                    append(RootPrivacyPolicy.markedEgressGuard(MARK, ipv6))
+                }
             }
         }
     }
@@ -266,6 +269,7 @@ object RootProxyManager {
         ipv6: Boolean,
         mtu: Int,
         lanSharing: Boolean,
+        rootCapture: Boolean = false,
     ): String {
         val v4 = AppConfig.ROOT_TUN_ADDR_V4.substringBefore("/")
         val v6 = AppConfig.ROOT_TUN_ADDR_V6.substringBefore("/")
@@ -274,12 +278,12 @@ object RootProxyManager {
             appendLine("  name: '$TUN'")
             appendLine("  mtu: $mtu")
             appendLine("  multi-queue: true")
-            if (lanSharing) {
+            if (lanSharing || rootCapture) {
                 // VNET setup or TCP-GSO EINVAL on Android can leave IPv6 packets above the LAN MTU.
                 // Remove when both fallback forwarding tests pass with jumbo and TSO enabled.
                 appendLine("  offload:")
                 appendLine("    jumbo: false")
-                if (ipv6) appendLine("    tso: false")
+                if (ipv6 || rootCapture) appendLine("    tso: false")
             }
             appendLine("  ipv4: '$v4'")
             if (ipv6) appendLine("  ipv6: '$v6'")
@@ -291,7 +295,7 @@ object RootProxyManager {
                 appendLine("  username: ${socksUsername.toSingleQuotedYamlScalar()}")
                 appendLine("  password: ${socksPassword.toSingleQuotedYamlScalar()}")
             }
-            appendLine("  tcp-fastopen: true")
+            appendLine("  tcp-fastopen: ${!rootCapture}")
         }
     }
 
@@ -338,10 +342,9 @@ object RootProxyManager {
             appendLine("$cmd -t mangle -N $CHAIN 2>/dev/null || true")
             appendLine("$cmd -t mangle -F $CHAIN")
             // the app's own core traffic (the real outbound) must not loop back into the tun.
-            // The $FWMARK RETURN is kept defensively (hev itself only talks to loopback, which
-            // the 127.0.0.0/8 bypass below already RETURNs).
-            appendLine("$cmd -t mangle -A $CHAIN -m mark --mark $FWMARK -j RETURN")
+            // Loopback and the actual core UID are sufficient; a numeric netId is not a bypass tag.
             appendLine("$cmd -t mangle -A $CHAIN -m owner --uid-owner $appUid -j RETURN")
+            appendLine("$cmd -t mangle -A $CHAIN -o lo -j RETURN")
             append(RootPrivacyPolicy.carrierReturns(cmd, "mangle", CHAIN, carrierInterfaces))
             // Preserve DHCP/DHCPv6 including unicast renewal.
             if (cmd == "ip6tables") appendLine("$cmd -t mangle -A $CHAIN -p udp --sport 546 --dport 547 -j RETURN")
@@ -455,7 +458,6 @@ object RootProxyManager {
             appendLine("ip6tables -t filter -N $chain 2>/dev/null || true")
             appendLine("ip6tables -t filter -F $chain")
             // never touch the helper, the core, loopback, NDP/link-local/multicast or LAN
-            appendLine("ip6tables -t filter -A $chain -m mark --mark $FWMARK -j RETURN")
             appendLine("ip6tables -t filter -A $chain -m owner --uid-owner $appUid -j RETURN")
             appendLine("ip6tables -t filter -A $chain -o lo -j RETURN")
             append(RootPrivacyPolicy.carrierReturns("ip6tables", "filter", chain, carrierInterfaces))
