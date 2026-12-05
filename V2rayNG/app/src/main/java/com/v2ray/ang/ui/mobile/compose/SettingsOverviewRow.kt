@@ -6,7 +6,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -19,6 +20,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
 /** Grouped settings rows: rounded group ends, small internal corners, native list semantics. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SettingsOverviewRow(
     title: String,
@@ -35,18 +37,15 @@ internal fun SettingsOverviewRow(
         2 -> c.tertiaryContainer to c.onTertiaryContainer
         else -> c.primaryContainer to c.onPrimaryContainer
     }
-    val top = if (first) 20.dp else 4.dp
-    val bottom = if (last) 20.dp else 4.dp
-    Surface(
+    // Native expressive component manages press/focus/shape transitions itself.
+    val count = if (first && last) 1 else if (first || last) 2 else 3
+    val index = if (first) 0 else if (last) count - 1 else 1
+    SegmentedListItem(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-        color = c.surfaceContainerHigh
-    ) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
-            supportingContent = { Text(summary, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant) },
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        colors = ListItemDefaults.segmentedColors(containerColor = c.surfaceContainerHigh),
+        supportingContent = { Text(summary, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant) },
             leadingContent = {
                 Surface(shape = CircleShape, color = iconBackground, modifier = Modifier.size(42.dp)) {
                     Box(contentAlignment = Alignment.Center) {
@@ -54,6 +53,7 @@ internal fun SettingsOverviewRow(
                     }
                 }
             }
-        )
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
     }
 }
