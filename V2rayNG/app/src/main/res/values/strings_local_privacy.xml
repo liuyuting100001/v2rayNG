@@ -2,8 +2,8 @@
 <resources>
     <string name="local_oled_theme">OLED pure black</string>
     <string name="local_root_blocked_packages">Root firewall: blocked package names (comma-separated; reconnect to apply)</string>
-    <string name="local_privacy_guard">Block unexpected physical-network egress</string>
-    <string name="local_privacy_guard_help">Protect captured application traffic against unexpected direct egress. System network infrastructure and explicitly direct apps are excluded.</string>
+    <string name="local_privacy_guard">Proxy route fallback protection (experimental)</string>
+    <string name="local_privacy_guard_help">Reject already-marked traffic if the dedicated proxy route disappears. Not a device-wide kill switch.</string>
     <string name="local_privacy_dns">Encrypted DNS through proxy</string>
     <string name="local_privacy_dns_help">Use TLS-authenticated DoH in the core for intercepted DNS. Independent app DNS and native system DNS are not universally controlled.</string>
     <string name="local_privacy_tracker">Block known Samsung trackers</string>
