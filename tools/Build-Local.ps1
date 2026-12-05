@@ -1,4 +1,4 @@
-# Windows local build; desktop APK only; no ADB and no signing secrets in Git.
+﻿# Windows local build; desktop APK only; no ADB and no signing secrets in Git.
 $ErrorActionPreference = 'Stop'
 $env:GIT_TERMINAL_PROMPT = '0'
 $env:GCM_INTERACTIVE = 'Never'
@@ -16,13 +16,8 @@ try {
         Write-Host ""
         $percent = [int][Math]::Floor(100 * $completed / $total)
         Write-Host ("  [{0}] {1,3}% | {2}/{3} | {4} | {5}" -f $bar,$percent,$completed,$total,$elapsed,$name) -ForegroundColor Cyan
-        if ($completed -eq $total) {
-            Write-Progress -Id 71 -Activity 'v2rayNG local build' -Completed
-        } else {
-            Write-Progress -Id 71 -Activity 'v2rayNG local build' -Status $name -PercentComplete $percent
-        }
     }
-    Show-Stage 0 'Check local SDK and Java'
+    Show-Stage 0 '检测 Android SDK 与 Java'
     function Check-Exit([string]$step) {
         if ($LASTEXITCODE -ne 0) { throw "$step failed (exit $LASTEXITCODE)" }
     }
@@ -42,7 +37,7 @@ try {
     # AGP downloads missing packages when their licenses have already been accepted.
     $signer = "$sdk\build-tools\37.0.0\apksigner.bat"
 
-    Show-Stage 1 'Resolve Xray and native libraries'
+    Show-Stage 1 '检查 Xray 与 HEV 依赖'
     Set-Location $root
     & git submodule update --init AndroidLibXrayLite
     Check-Exit 'Xray submodule'
@@ -148,7 +143,7 @@ try {
         Save-Metadata $nativeMetaPath @{ apkSha256 = $apkHash; hashes = $hashes }
     }
 
-    Show-Stage 2 'Prepare network client assets'
+    Show-Stage 2 '准备网络资源'
     # Remove only the retired feature's generated data from previous local builds.
     $privacyAssets = Join-Path $root 'V2rayNG\app\src\main\assets\privacy'
     foreach ($name in @('native.samsung-onlydomains.txt','HAGEZI-LICENSE.txt','HAGEZI-SOURCE.txt','exodus-trackers.json','EXODUS-SOURCE.txt')) {
@@ -164,51 +159,73 @@ try {
     }
     # Confirmed by the actual Windows task listing for this project.
     # No extra Gradle task-discovery invocation; tests remain mandatory.
-    Show-Stage 3 'Gradle compilation and unit tests (live task progress below)'
-    # Clear the host progress region so Gradle owns the live rich console.
-    Write-Progress -Id 71 -Activity 'v2rayNG local build' -Completed
+    Show-Stage 3 '编译、单元测试与打包'
     $buildTimer = [Diagnostics.Stopwatch]::StartNew()
-    # Rich Gradle rendering bypasses PowerShell 5.1 transcripts. Capture both native
-    # streams on disk first, then render progress independently of the compiler.
     $gradleLog = Join-Path ([Environment]::GetFolderPath('Desktop')) 'v2rayNG-Gradle.txt'
-    $gradleErr = Join-Path $env:TEMP 'v2rayNG-Gradle-stderr.txt'
-    $gradleArgs = '/d /c gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=plain --stacktrace -PABI_FILTERS=arm64-v8a 2>&1'
-    $proc = Start-Process -FilePath $env:ComSpec -ArgumentList $gradleArgs -WorkingDirectory (Get-Location).Path -NoNewWindow -PassThru -RedirectStandardOutput $gradleLog -RedirectStandardError $gradleErr
-    # Retain the native handle so Windows PowerShell 5.1 can retrieve ExitCode.
-    $null = $proc.Handle
+    # Use the job's native LASTEXITCODE, not Start-Process/Refresh/ExitCode.
+    # The log is independent from the console and never contains spinner frames.
+    Set-Content -LiteralPath $gradleLog -Value '' -Encoding UTF8
+    $job = Start-Job -ArgumentList (Get-Location).Path,$gradleLog -ScriptBlock {
+        param($project,$output)
+        Set-Location -LiteralPath $project -ErrorAction Stop
+        $ErrorActionPreference = 'Continue'
+        $global:LASTEXITCODE = $null
+        & .\gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=plain --stacktrace -PABI_FILTERS=arm64-v8a 2>&1 |
+            ForEach-Object { $_.ToString() } |
+            Out-File -LiteralPath $output -Encoding UTF8 -Append -Width 4096
+        $code = $LASTEXITCODE
+        if ($null -eq $code) { throw 'Gradle did not return a native exit code' }
+        [pscustomobject]@{ GradleExit = [int]$code }
+    }
     $frames = @('|','/','-','\')
     $frame = 0
-    $lastTask = 'Gradle'
-    $lastReported = ''
+    $lastTask = '初始化 Gradle'
+    $taskCount = 0
+    $lastStatus = ''
+    $lastRender = -10.0
+    $interactive = $false
     try {
-        while (!$proc.HasExited) {
-            $tail = @(Get-Content -LiteralPath $gradleLog -Tail 20 -ErrorAction SilentlyContinue)
-            $task = $tail | Where-Object { $_ -match '^> Task ' } | Select-Object -Last 1
-            if ($task) { $lastTask = $task }
-            $elapsed = $buildTimer.Elapsed.ToString('mm\:ss')
-            $status = '{0}  {1}  {2}' -f $frames[$frame % $frames.Count], $elapsed, $lastTask
-            Write-Progress -Id 72 -Activity 'Gradle: compile / test / package' -Status $status -PercentComplete -1
-            if ($lastTask -ne $lastReported) {
-                Write-Host $lastTask -ForegroundColor Cyan
-                $lastReported = $lastTask
+        $interactive = -not [Console]::IsOutputRedirected -and [Console]::BufferWidth -gt 24
+    } catch { }
+    Write-Host '  正在构建 APK；任务数量与当前任务实时更新。' -ForegroundColor Cyan
+    try {
+        while ($job.State -in @('NotStarted','Running','Blocked')) {
+            $lines = @(Get-Content -LiteralPath $gradleLog -ErrorAction SilentlyContinue)
+            $tasks = @($lines | Where-Object { $_ -match '^> Task ' })
+            if ($tasks.Count -gt 0) {
+                $lastTask = $tasks[-1] -replace '^> Task :app:', ''
+                $taskCount = @($tasks | ForEach-Object { ($_ -split ' ')[2] } | Sort-Object -Unique).Count
+            }
+            $seconds = $buildTimer.Elapsed.TotalSeconds
+            $status = '{0}  {1} | Tasks: {2} | {3}' -f $frames[$frame % $frames.Count],$buildTimer.Elapsed.ToString('mm\:ss'),$taskCount,$lastTask
+            if ($interactive) {
+                try {
+                    $width = [Math]::Max(20,[Console]::BufferWidth - 2)
+                    $visible = $status.Substring(0,[Math]::Min($width,$status.Length))
+                    [Console]::Write(([string][char]13) + $visible.PadRight($width))
+                } catch { $interactive = $false }
+            }
+            if (!$interactive -and ($lastTask -ne $lastStatus -or $seconds - $lastRender -ge 5)) {
+                Write-Host $status -ForegroundColor Cyan
+                $lastStatus = $lastTask
+                $lastRender = $seconds
             }
             $frame++
-            Start-Sleep -Milliseconds 350
-            $proc.Refresh()
+            Start-Sleep -Milliseconds 250
         }
-        $proc.WaitForExit()
-        $gradleExit = $proc.ExitCode
-        if ($null -eq $gradleExit) { throw 'Gradle exit code unavailable; inspect the complete Gradle log' }
+        $result = @(Receive-Job -Job $job -ErrorAction Stop)
+        if ($job.State -ne 'Completed' -or $result.Count -ne 1 -or $null -eq $result[0].GradleExit) {
+            throw '无法取得构建结果，请查看完整 Gradle 日志'
+        }
+        $gradleExit = [int]$result[0].GradleExit
     } finally {
-        Write-Progress -Id 72 -Activity 'Gradle: compile / test / package' -Completed
-        if (Test-Path $gradleErr) {
-            $extra = Get-Content -LiteralPath $gradleErr -Raw -ErrorAction SilentlyContinue
-            if ($extra) { Add-Content -LiteralPath $gradleLog -Value $extra }
-        }
-        Write-Host "Gradle log: $gradleLog"
+        if ($interactive) { [Console]::WriteLine() }
+        if ($job.State -in @('NotStarted','Running','Blocked')) { Stop-Job -Job $job -ErrorAction SilentlyContinue }
+        Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
+        Write-Host "Gradle 日志：$gradleLog"
     }
     if ($gradleExit -ne 0) {
-        Write-Host '===== GRADLE ERROR =====' -ForegroundColor Red
+        Write-Host "编译失败（退出码 $gradleExit）" -ForegroundColor Red
         $errorsFound = @(Select-String -LiteralPath $gradleLog -Pattern '^e: |^FAILURE:|^\* What went wrong:|^Execution failed for task' | Select-Object -First 20)
         if ($errorsFound.Count -gt 0) {
             $errorsFound | ForEach-Object { Write-Host $_.Line -ForegroundColor Red }
@@ -217,7 +234,7 @@ try {
         }
         throw "Gradle failed (exit $gradleExit); see $gradleLog"
     }
-    Write-Host ("Gradle build and tests: {0:N1}s" -f $buildTimer.Elapsed.TotalSeconds)
+    Write-Host ("  [OK] 编译与单元测试通过 | {0:N1}s" -f $buildTimer.Elapsed.TotalSeconds) -ForegroundColor Green
     if (!(Test-Path $signer)) {
         $candidate = Get-ChildItem "$sdk\build-tools" -Directory -ErrorAction SilentlyContinue |
             Where-Object { Test-Path (Join-Path $_.FullName 'apksigner.bat') } |
@@ -229,7 +246,7 @@ try {
     $unsigned = Get-ChildItem 'app\build\outputs\apk\fdroid\release' -Filter '*arm64-v8a*.apk' | Select-Object -First 1
     if (!$unsigned) { throw 'Built ARM64 APK not found' }
 
-    Show-Stage 4 'Load or generate the persistent signing key'
+    Show-Stage 4 '读取本地签名密钥'
     # Separate persistent local release key. DPAPI binds password to Windows user.
     $keystore = Join-Path $cache 'local-release.jks'
     $passwordFile = Join-Path $cache 'local-release.dpapi'
@@ -250,7 +267,7 @@ try {
     }
     $desktop = [Environment]::GetFolderPath('Desktop')
     $out = Join-Path $desktop 'v2rayNG-local-arm64.apk'
-    Show-Stage 5 'Sign the APK'
+    Show-Stage 5 '签名 APK'
     $stagedApk = Join-Path $cache 'signed-output.partial.apk'
     & $signer sign --ks $keystore --ks-key-alias local --ks-pass env:V2NG_SIGN_PASS --key-pass env:V2NG_SIGN_PASS --v4-signing-enabled false --out $stagedApk $unsigned.FullName
     Check-Exit 'APK signing'
@@ -261,7 +278,7 @@ try {
         if ($cert.Count -ne 1) { throw 'Expected exactly one APK signer' }
         return $cert[0]
     }
-    Show-Stage 6 'Verify signature and publish desktop APK'
+    Show-Stage 6 '验证签名并发布到桌面'
     $newCert = Get-Cert $stagedApk
     # Preserve the previous successful APK until the new one has passed verification.
     $publishTemp = "$out.partial"
@@ -270,16 +287,15 @@ try {
     Move-Item -LiteralPath $publishTemp -Destination $out -Force
     Remove-Item -LiteralPath $stagedApk -Force
     Remove-Item -LiteralPath "$out.idsig" -Force -ErrorAction SilentlyContinue
-    Show-Stage 7 'Complete'
+    Show-Stage 7 '全部完成'
     Write-Host "APK: $out"
     Write-Host "Local signing certificate: $newCert"
     Write-Host ('BUILD SUCCESS: APK signed and verified. Total: {0:N1}s' -f $overallTimer.Elapsed.TotalSeconds) -ForegroundColor Green
 } catch {
-    Write-Host ('BUILD FAILED: ' + $_.Exception.Message) -ForegroundColor Red
+    Write-Host ('构建失败：' + $_.Exception.Message) -ForegroundColor Red
     throw
 } finally {
     Remove-Item Env:V2NG_SIGN_PASS -ErrorAction SilentlyContinue
-    Write-Progress -Id 71 -Activity 'v2rayNG local build' -Completed
     Stop-Transcript
     Write-Host "Log: $log"
 }
