@@ -62,7 +62,16 @@ if [ "${'$'}cleanup_failed" -eq 0 ]; then rm -f "${'$'}HEV_PIDFILE"; fi
                             dnsOut: String, tetherDns: String, tetherForward: String,
                             v6Forward: String, v6Prerouting: String): String = buildString {
         appendLine("""
+owned_batch=""
+flush_owned_batch() {
+    [ -n "${'$'}owned_batch" ] || return 0
+    printf '*%s%s\nCOMMIT\n' "${'$'}batch_table" "${'$'}owned_batch" |
+        timeout -s TERM -k 1 3 "${'$'}{batch_fw}-restore" --noflush -w 1 || exit 1
+    owned_batch=""
+}
 read_owned_table() {
+    flush_owned_batch
+    batch_fw="${'$'}1"; batch_table="${'$'}2"
     echo "ROOT_STAGE: cleanup ${'$'}1 ${'$'}2"
     snapshot=${'$'}(timeout -s TERM -k 1 3 "${'$'}1" -w 1 -t "${'$'}2" -S 2>&1); rc=${'$'}?
     if [ "${'$'}rc" -ne 0 ]; then
@@ -75,14 +84,14 @@ remove_owned_chain() {
     if ! printf "%s\n" "${'$'}snapshot" | grep -Fxq -- "-N ${'$'}chain"; then return 0; fi
     count=${'$'}(printf "%s\n" "${'$'}snapshot" | grep -Fxc -- "-A ${'$'}parent -j ${'$'}chain")
     if command -v "${'$'}{fw}-restore" >/dev/null 2>&1; then
-        {
-            printf '%s\n' "*${'$'}table"
-            while [ "${'$'}count" -gt 0 ]; do
-                printf '%s\n' "-D ${'$'}parent -j ${'$'}chain"
-                count=${'$'}((count-1))
-            done
-            printf '%s\n' "-F ${'$'}chain" "-X ${'$'}chain" COMMIT
-        } | timeout -s TERM -k 1 3 "${'$'}{fw}-restore" --noflush -w 1 || exit 1
+        while [ "${'$'}count" -gt 0 ]; do
+            owned_batch="${'$'}owned_batch
+-D ${'$'}parent -j ${'$'}chain"
+            count=${'$'}((count-1))
+        done
+        owned_batch="${'$'}owned_batch
+-F ${'$'}chain
+-X ${'$'}chain"
     else
         while [ "${'$'}count" -gt 0 ]; do
             "${'$'}fw" -w 2 -t "${'$'}table" -D "${'$'}parent" -j "${'$'}chain" || { cleanup_failed=1; break; }
@@ -118,6 +127,7 @@ remove_owned_chain() {
             appendLine("remove_owned_chain $fw nat OUTPUT $dnsOut")
             if (fw == "iptables") appendLine("remove_owned_chain $fw nat PREROUTING $tetherDns")
         }
+        appendLine("flush_owned_batch")
     }
 
     /** Inspect the six firewall tables once; skip destructive no-op calls on a clean start. */
@@ -126,9 +136,28 @@ remove_owned_chain() {
         appendLine("ROUTE_TABLE=$table")
         appendLine("OWNED_CHAINS=" + chains.joinToString("|").toSingleQuotedYamlScalar())
         appendLine("""
+verify_saved_tables() {
+    save_cmd="${'$'}1-save"
+    command -v "${'$'}save_cmd" >/dev/null 2>&1 || return 2
+    # Avoid reading a different xtables backend from the one used to install rules.
+    fw_path=${'$'}(command -v "${'$'}1") || return 2
+    save_path=${'$'}(command -v "${'$'}save_cmd") || return 2
+    [ "${'$'}(readlink -f "${'$'}fw_path")" = "${'$'}(readlink -f "${'$'}save_path")" ] || return 2
+    saved=${'$'}(timeout -s TERM -k 1 3 "${'$'}save_cmd" 2>/dev/null) || return 2
+    # A missing or incomplete table is not evidence of a clean firewall.
+    printf '%s\n' "${'$'}saved" | awk '
+        /^\*/ { if (table != "") bad=1; table=substr(${'$'}0,2); next }
+        /^COMMIT$/ { if (table == "") bad=1; else seen[table]++; table=""; next }
+        END { if (bad || table != "" || seen["mangle"] != 1 || seen["filter"] != 1 || seen["nat"] != 1) exit 1 }
+    ' || return 2
+    if printf '%s\n' "${'$'}saved" | grep -Eq -- "^:(${'$'}{OWNED_CHAINS})( |${'$'})|^-A (${'$'}{OWNED_CHAINS})( |${'$'})|-(j|g) (${'$'}{OWNED_CHAINS})( |${'$'})|-o ${'$'}{TUN_NAME} .* -j TCPMSS"; then return 1; fi
+    return 0
+}
 check_clean() {
     clean=0
     for fw in iptables ip6tables; do
+        verify_saved_tables "${'$'}fw"; saved_rc=${'$'}?
+        case "${'$'}saved_rc" in 0) continue ;; 1) return 1 ;; esac
         for table in mangle filter nat; do
             echo "ROOT_STAGE: inspect ${'$'}fw ${'$'}table"
             rules=${'$'}(timeout -s TERM -k 1 3 "${'$'}fw" -w 1 -t "${'$'}table" -S 2>&1); rc=${'$'}?
@@ -136,7 +165,7 @@ check_clean() {
                 if [ "${'$'}fw" = ip6tables ] && [ "${'$'}table" = nat ] && echo "${'$'}rules" | grep -qi "Table does not exist"; then continue; fi
                 echo "ROOT_CLEANUP: cannot verify ${'$'}fw ${'$'}table"; return 1
             fi
-            if echo "${'$'}rules" | grep -Eq -- "^-N (${'$'}{OWNED_CHAINS})( |${'$'})|-j (${'$'}{OWNED_CHAINS})( |${'$'})|-o ${'$'}{TUN_NAME} .* -j TCPMSS"; then return 1; fi
+            if echo "${'$'}rules" | grep -Eq -- "^-N (${'$'}{OWNED_CHAINS})( |${'$'})|-(j|g) (${'$'}{OWNED_CHAINS})( |${'$'})|-o ${'$'}{TUN_NAME} .* -j TCPMSS"; then return 1; fi
         done
     done
     for family in -4 -6; do
