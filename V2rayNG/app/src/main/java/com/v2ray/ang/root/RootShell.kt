@@ -35,6 +35,9 @@ object RootShell {
         val started = SystemClock.elapsedRealtime()
         val result = exec("timeout -s TERM -k 2 $timeoutSeconds sh '$safePath'", timeoutSeconds + 5)
         val elapsed = SystemClock.elapsedRealtime() - started
+        completedRootPhases(result.output).forEach { (phase, duration) ->
+            recordTiming(context, "$name:$phase", duration, 0)
+        }
         recordTiming(context, name, elapsed, result.code)
         if (!result.success) {
             val stage = result.output.lineSequence().lastOrNull { it.startsWith("ROOT_STAGE: ") }
@@ -67,5 +70,20 @@ object RootShell {
             LogUtil.e(AppConfig.TAG, "RootShell: root command failed", e)
             Result(-1, e.javaClass.simpleName)
         }
+    }
+}
+
+/** Report only phase intervals bounded by two monotonic kernel uptime markers. */
+internal fun completedRootPhases(output: String): List<Pair<String, Long>> {
+    val marker = Regex("^ROOT_PHASE: ([a-z_]{1,24}) ([0-9]+[.][0-9]+)$")
+    val phases = output.lineSequence().mapNotNull { line ->
+        val match = marker.matchEntire(line.trim()) ?: return@mapNotNull null
+        val millis = match.groupValues[2].toDoubleOrNull()?.let { (it * 1000.0 + 0.5).toLong() }
+            ?: return@mapNotNull null
+        match.groupValues[1] to millis
+    }.toList()
+    return phases.zipWithNext().mapNotNull { (from, to) ->
+        val duration = to.second - from.second
+        if (from.first == "done" || duration < 0) null else from.first to duration
     }
 }
