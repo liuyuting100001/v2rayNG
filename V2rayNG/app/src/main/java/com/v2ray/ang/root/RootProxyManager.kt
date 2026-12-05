@@ -442,7 +442,7 @@ object RootProxyManager {
      * is honored: in bypass mode the bypassed apps keep native v6; in proxy mode only the
      * selected apps lose v6 (everything else stays fully direct).
      */
-    private fun buildV6Blackhole(
+    internal fun buildV6Blackhole(
         appUid: Int,
         perAppEnabled: Boolean,
         bypassApps: Boolean,
@@ -460,6 +460,8 @@ object RootProxyManager {
             appendLine("ip6tables -t filter -A $chain -m owner --uid-owner $appUid -j RETURN")
             appendLine("ip6tables -t filter -A $chain -o lo -j RETURN")
             append(RootPrivacyPolicy.carrierReturns("ip6tables", "filter", chain, carrierInterfaces))
+            // DHCPv6 unicast renewals maintain the underlying network even in IPv4-only proxy mode.
+            appendLine("ip6tables -t filter -A $chain -p udp --sport 546 --dport 547 -j RETURN")
             bypassCidrsV6.forEach { appendLine("ip6tables -t filter -A $chain -d $it -j RETURN") }
             // bypass mode: bypassed apps keep their native v6
             if (bypassSelected) {

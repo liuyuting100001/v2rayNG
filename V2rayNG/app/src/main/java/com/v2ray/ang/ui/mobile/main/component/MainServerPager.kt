@@ -437,15 +437,23 @@ private fun ServerListItem(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (row.subscriptionBadge.isNotBlank()) {
-                    Surface(shape = CircleShape, color = scheme.primaryContainer) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSelected) scheme.primary else scheme.secondaryContainer,
+                        contentColor = if (isSelected) scheme.onPrimary else scheme.onSecondaryContainer,
+                    ) {
                         Text(row.subscriptionBadge.uppercase(), Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            color = scheme.onPrimaryContainer, style = MaterialTheme.typography.labelSmall)
+                            style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 Text(row.typeDescription, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(testResult, style = MaterialTheme.typography.labelMedium,
-                    color = if (row.testDelayMillis < 0L) scheme.error else scheme.primary,
+                    color = when {
+                        row.testDelayMillis < 0L -> scheme.error
+                        isSelected -> scheme.onPrimaryContainer
+                        else -> scheme.primary
+                    },
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

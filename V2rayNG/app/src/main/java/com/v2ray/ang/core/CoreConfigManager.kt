@@ -561,7 +561,7 @@ object CoreConfigManager {
             inbound1.settings?.auth = "noauth"
             inbound1.settings?.accounts = null
         }
-        val fakedns = MmkvManager.decodeSettingsBool(AppConfig.PREF_FAKE_DNS_ENABLED) == true
+        val fakedns = isFakeDnsActive()
         val sniffAllTlsAndHttp =
             MmkvManager.decodeSettingsBool(AppConfig.PREF_SNIFFING_ENABLED, true) != false
         inbound1.sniffing?.enabled = fakedns || sniffAllTlsAndHttp
@@ -596,13 +596,18 @@ object CoreConfigManager {
         }
     }
 
+    private fun isFakeDnsActive(): Boolean = ManagedDnsPolicy.fakeDnsEnabled(
+        localDns = MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED),
+        fakeDns = MmkvManager.decodeSettingsBool(AppConfig.PREF_FAKE_DNS_ENABLED),
+        rootMode = SettingsManager.isRootMode(),
+        perApp = MmkvManager.decodeSettingsBool(AppConfig.PREF_PER_APP_PROXY),
+    )
+
     /**
-     * Enable fake DNS when local DNS and fake DNS are both enabled.
+     * Enable fake DNS only when the matching interception and sniffing paths are available.
      */
     private fun configureFakeDns(v2rayConfig: V2rayConfig) {
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED) == true
-            && MmkvManager.decodeSettingsBool(AppConfig.PREF_FAKE_DNS_ENABLED) == true
-        ) {
+        if (isFakeDnsActive()) {
             v2rayConfig.fakedns = listOf(V2rayConfig.FakednsBean())
         }
     }
@@ -653,7 +658,7 @@ object CoreConfigManager {
             return
         }
 
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_FAKE_DNS_ENABLED) == true) {
+        if (isFakeDnsActive()) {
             val routingDomains = configContext.routingDomainRules
                 .asSequence()
                 .filter { it.outboundTag != AppConfig.TAG_BLOCKED }
@@ -670,7 +675,7 @@ object CoreConfigManager {
             )
         }
 
-        if (SettingsManager.isVpnMode()) {
+        if (!SettingsManager.isRootMode() && SettingsManager.isVpnMode()) {
             if (SettingsManager.isUsingHevTun()) {
                 //hev-socks5-tunnel dns routing
                 v2rayConfig.routing.rules.add(

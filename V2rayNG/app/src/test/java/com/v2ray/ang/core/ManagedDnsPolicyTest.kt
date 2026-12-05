@@ -17,4 +17,13 @@ class ManagedDnsPolicyTest {
         assertNull(ManagedDnsPolicy.queryStrategy(false, true, true))
         assertNull(ManagedDnsPolicy.queryStrategy(false, false, false))
     }
+
+    @Test
+    fun fakeDnsRequiresLocalInterceptionAndDoesNotPoisonRootDirectApps() {
+        assertEquals(false, ManagedDnsPolicy.fakeDnsEnabled(false, true, false, false))
+        assertEquals(false, ManagedDnsPolicy.fakeDnsEnabled(true, false, true, false))
+        assertEquals(false, ManagedDnsPolicy.fakeDnsEnabled(true, true, true, true))
+        assertEquals(true, ManagedDnsPolicy.fakeDnsEnabled(true, true, true, false))
+        assertEquals(true, ManagedDnsPolicy.fakeDnsEnabled(true, true, false, true))
+    }
 }

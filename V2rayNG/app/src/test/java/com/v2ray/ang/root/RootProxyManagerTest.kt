@@ -97,4 +97,11 @@ class RootProxyManagerTest {
         assertFalse(rules.contains("--uid-owner"))
     }
 
+
+    @Test
+    fun `IPv4 only root mode preserves DHCPv6 unicast renewal`() {
+        val rules = RootProxyManager.buildV6Blackhole(10100, false, false, emptyList())
+        val renewal = "--sport 546 --dport 547 -j RETURN"
+        assertTrue(rules.indexOf(renewal) in 0 until rules.indexOf("-j REJECT"))
+    }
 }

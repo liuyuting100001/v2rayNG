@@ -21,8 +21,10 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -169,46 +171,49 @@ fun AppTheme(
     val dynamicColor by ThemeManager.dynamicColorEnabled.collectAsState()
     val mode by ThemeManager.themeMode.collectAsState()
     val context = LocalContext.current
-    val baseColorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            val neutral = if (darkTheme) DarkColor else LightColor
-            // Keep wallpaper-derived accent roles while giving the entire app a crisp, consistent canvas.
-            dynamic.copy(
-                background = neutral.background,
-                onBackground = neutral.onBackground,
-                surface = neutral.surface,
-                onSurface = neutral.onSurface,
-                surfaceVariant = neutral.surfaceVariant,
-                onSurfaceVariant = neutral.onSurfaceVariant,
-                outline = neutral.outline,
-                outlineVariant = neutral.outlineVariant,
-                surfaceDim = neutral.surfaceDim,
-                surfaceBright = neutral.surfaceBright,
-                surfaceContainerLowest = neutral.surfaceContainerLowest,
-                surfaceContainerLow = neutral.surfaceContainerLow,
-                surfaceContainer = neutral.surfaceContainer,
-                surfaceContainerHigh = neutral.surfaceContainerHigh,
-                surfaceContainerHighest = neutral.surfaceContainerHighest,
-            )
+    val configuration = LocalConfiguration.current
+    val colorScheme = remember(context, configuration, darkTheme, dynamicColor, mode) {
+        val baseColorScheme = when {
+            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                val neutral = if (darkTheme) DarkColor else LightColor
+                // Keep wallpaper-derived accent roles while giving the entire app a crisp, consistent canvas.
+                dynamic.copy(
+                    background = neutral.background,
+                    onBackground = neutral.onBackground,
+                    surface = neutral.surface,
+                    onSurface = neutral.onSurface,
+                    surfaceVariant = neutral.surfaceVariant,
+                    onSurfaceVariant = neutral.onSurfaceVariant,
+                    outline = neutral.outline,
+                    outlineVariant = neutral.outlineVariant,
+                    surfaceDim = neutral.surfaceDim,
+                    surfaceBright = neutral.surfaceBright,
+                    surfaceContainerLowest = neutral.surfaceContainerLowest,
+                    surfaceContainerLow = neutral.surfaceContainerLow,
+                    surfaceContainer = neutral.surfaceContainer,
+                    surfaceContainerHigh = neutral.surfaceContainerHigh,
+                    surfaceContainerHighest = neutral.surfaceContainerHighest,
+                )
+            }
+    
+            darkTheme -> DarkColor
+            else -> LightColor
         }
-
-        darkTheme -> DarkColor
-        else -> LightColor
+        if (mode == "3" && darkTheme) {
+            baseColorScheme.copy(
+                background = Color.Black,
+                surface = Color(0xFF101010),
+                surfaceDim = Color.Black,
+                surfaceContainerLowest = Color.Black,
+                surfaceContainerLow = Color(0xFF101010),
+                surfaceContainer = Color(0xFF151515),
+                surfaceContainerHigh = Color(0xFF202020),
+                surfaceContainerHighest = Color(0xFF292929),
+                surfaceTint = Color.Transparent,
+            )
+        } else baseColorScheme
     }
-    val colorScheme = if (mode == "3" && darkTheme) {
-        baseColorScheme.copy(
-            background = Color.Black,
-            surface = Color(0xFF101010),
-            surfaceDim = Color.Black,
-            surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = Color(0xFF101010),
-            surfaceContainer = Color(0xFF151515),
-            surfaceContainerHigh = Color(0xFF202020),
-            surfaceContainerHighest = Color(0xFF292929),
-            surfaceTint = Color.Transparent,
-        )
-    } else baseColorScheme
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
