@@ -167,6 +167,7 @@ fun MainScreen(
     ) {
         Scaffold(
             contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 Column {
                 MainTopBar(
