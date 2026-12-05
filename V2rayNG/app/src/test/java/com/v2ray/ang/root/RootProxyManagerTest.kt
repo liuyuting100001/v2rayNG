@@ -131,4 +131,28 @@ class RootProxyManagerTest {
         assertTrue(cleanup.contains("remove_owned_chain iptables mangle OUTPUT CORE_FILTER"))
         assertFalse(cleanup.contains("-F OUTPUT"))
     }
+
+    @Test
+    fun `batch keeps exact capture rules and only touches owned chain`() {
+        val original = RootProxyManager.buildMangleMarking("iptables", 10100, false, false, emptyList(), false, listOf("rmnet_data1"))
+        val batch = batchOwnedChain(original, "iptables", "mangle", "CORE_FILTER")
+        val transaction = batch.substringAfter("*mangle\n").substringBefore("COMMIT")
+        val expected = original.lineSequence().filter { it.startsWith("iptables -t mangle -A CORE_FILTER ") }
+            .map { it.removePrefix("iptables -t mangle ") }.toList()
+        assertEquals(expected, transaction.lineSequence().filter { it.startsWith("-A CORE_FILTER ") }.toList())
+        assertTrue(transaction.contains("-A OUTPUT -j CORE_FILTER"))
+        assertTrue(batch.contains("--noflush -w 1"))
+        assertFalse(transaction.contains("-F OUTPUT"))
+        assertEquals(original + "echo unexpected\n", batchOwnedChain(original + "echo unexpected\n", "iptables", "mangle", "CORE_FILTER"))
+    }
+
+    @Test
+    fun `cleanup has bounded owned transactions and failure stage`() {
+        val script = RootCleanupPolicy.removeOwnedFirewall("utun7788", "CORE_FILTER", "CORE6_FILTER",
+            "CORE_DNS_OUT", "CORE_DNS", "CORE_FWD", "CORE6_FWD", "CORE6_PRE")
+        assertTrue(script.contains("--noflush -w 1"))
+        assertTrue(script.contains("timeout -s TERM -k 1 3"))
+        assertTrue(script.contains("ROOT_STAGE: cleanup"))
+        assertFalse(script.contains("-F OUTPUT"))
+    }
 }
