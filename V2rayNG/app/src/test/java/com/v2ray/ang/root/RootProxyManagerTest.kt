@@ -183,4 +183,29 @@ class RootProxyManagerTest {
             "routing" to 50L, "hev" to 200L), completedRootPhases(log))
         assertTrue(completedRootPhases("ROOT_PHASE: hev 12.00\nROOT_PHASE: done 11.00").isEmpty())
     }
+
+    @Test
+    fun `cleanup batches chains within a table and flushes the final transaction`() {
+        val script = RootCleanupPolicy.removeOwnedFirewall("utun7788", "CORE_FILTER", "CORE6_FILTER",
+            "CORE_DNS_OUT", "CORE_DNS", "CORE_FWD", "CORE6_FWD", "CORE6_PRE")
+        assertTrue(script.contains("flush_owned_batch()"))
+        assertTrue(script.contains("read_owned_table() {\n    flush_owned_batch"))
+        assertTrue(script.trimEnd().endsWith("flush_owned_batch"))
+        assertTrue(script.contains("--noflush -w 1"))
+        assertFalse(script.contains("-F OUTPUT"))
+    }
+
+    @Test
+    fun `fast verification requires all tables and retains legacy fallback`() {
+        val script = RootCleanupPolicy.inspect("utun7788", "2024", listOf("CORE_FILTER"))
+        assertTrue(script.contains("verify_saved_tables()"))
+        assertTrue(script.contains("readlink -f"))
+        assertTrue(script.contains("seen[\"mangle\"] != 1"))
+        assertTrue(script.contains("seen[\"filter\"] != 1"))
+        assertTrue(script.contains("seen[\"nat\"] != 1"))
+        assertTrue(script.contains("case \"\$saved_rc\" in 0) continue ;; 1) return 1 ;; esac"))
+        assertTrue(script.contains("for table in mangle filter nat"))
+        assertTrue(script.contains("Table does not exist"))
+        assertTrue(script.contains("route show table"))
+    }
 }
