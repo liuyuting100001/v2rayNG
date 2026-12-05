@@ -52,4 +52,17 @@
     <string name="local_privacy_allowed">允许联网</string>
     <string name="local_privacy_protected">受保护</string>
     <string name="local_privacy_loading">正在读取应用</string>
+    <string name="local_privacy_experimental_paused">实验性防泄漏与强制加密 DNS 已停用，等待兼容性验证。连接后仍使用原有 Root 代理。</string>
+    <string name="local_settings_mode_summary">Root 模式、VPN 模式、网络共享</string>
+    <string name="local_settings_vpn_summary">DNS、IPv6、网络接口与 MTU</string>
+    <string name="local_settings_core_summary">核心、路由与解析选项</string>
+    <string name="local_settings_ui_summary">外观、语言与显示</string>
+    <string name="local_settings_mux_summary">连接复用与并发</string>
+    <string name="local_settings_fragment_summary">数据包分片选项</string>
+    <string name="local_settings_observatory_summary">延迟与负载监测</string>
+    <string name="local_settings_privacy_summary">追踪拦截、应用防火墙、网络活动</string>
+    <string name="local_settings_advanced_summary">启动、网络测试与高级选项</string>
+    <string name="local_privacy_app_overview">应用联网权限、追踪 SDK 与权限管理</string>
+    <string name="local_privacy_monitor_overview">当前连接与路由诊断</string>
+    <string name="local_privacy_copy_diagnostics">复制诊断详情</string>
 </resources>
