@@ -34,7 +34,16 @@ object RootProxyManager {
     private const val TABLE = AppConfig.ROOT_ROUTE_TABLE
     private const val PRIORITY = AppConfig.ROOT_RULE_PRIORITY
     private const val FWMARK = AppConfig.ROOT_FWMARK
-    private const val MARK = AppConfig.ROOT_MARK_ROUTE
+    // AOSP netd uses the low bits for netId, permissions and socket flags.
+    // As in Box for Root, reserve a single masked bit instead of replacing them.
+    private const val MARK = "0x01000000/0x01000000"
+    private const val LEGACY_MARK = AppConfig.ROOT_MARK_ROUTE
+    private const val FAIL_PRIORITY = PRIORITY + 1
+
+    internal fun markedRouteFallback(family: String): String {
+        require(family == "ip" || family == "ip -6")
+        return "$family rule add fwmark $MARK priority $FAIL_PRIORITY unreachable"
+    }
 
     // Local / private / multicast destinations that must never be proxied.
     private val bypassCidrs = listOf(
@@ -203,6 +212,7 @@ object RootProxyManager {
             appendLine("ip link set dev $TUN up")
             appendLine("ip route replace default dev $TUN table $TABLE")
             appendLine("ip rule add fwmark $MARK table $TABLE priority $PRIORITY")
+            if (captureDeviceTraffic) appendLine(markedRouteFallback("ip"))
             // mark the device's own packets into the tun (Root mode only)
             if (captureDeviceTraffic) {
                 append(buildMangleMarking("iptables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, false))
@@ -216,16 +226,17 @@ object RootProxyManager {
             // optionally route hotspot / USB-tethered clients through the tun too
             if (lanShare) {
                 append(buildLanShareSetup(captureDeviceTraffic, ipv6))
+                appendLine("set -e")
             }
             if (captureDeviceTraffic) {
                 // Protected sessions must not silently ignore IPv6 routing failures.
-                appendLine("set +e")
+                appendLine("set -e")
                 if (ipv6) {
                     // route the device's v6 into the tun, same as v4
                     appendLine("ip -6 addr add ${AppConfig.ROOT_TUN_ADDR_V6} dev $TUN 2>/dev/null || true")
-                    val optional = " 2>/dev/null || true"
-                    appendLine("ip -6 route replace default dev $TUN table $TABLE$optional")
-                    appendLine("ip -6 rule add fwmark $MARK table $TABLE priority $PRIORITY$optional")
+                    appendLine("ip -6 route replace default dev $TUN table $TABLE")
+                    appendLine("ip -6 rule add fwmark $MARK table $TABLE priority $PRIORITY")
+                    appendLine(markedRouteFallback("ip -6"))
                     append(buildMangleMarking("ip6tables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, false))
                     append(buildDnsDnat("ip6tables", false))
                 } else {
@@ -359,11 +370,13 @@ object RootProxyManager {
                 // instead of falling through to the catch-all below: a fail-open here would
                 // tunnel every unselected app — both a privacy leak and the "per-app proxies
                 // everything after a reboot" bug.
-                selectedUids.forEach { appendLine("$cmd -t mangle -A $CHAIN -m owner --uid-owner $it -j MARK --set-xmark $MARK") }
+                selectedUids.forEach { uid ->
+                    for (proto in listOf("tcp", "udp")) appendLine("$cmd -t mangle -A $CHAIN -p $proto -m owner --uid-owner $uid -j MARK --set-xmark $MARK")
+                }
             } else {
                 // all-apps mode (per-app off) or bypass mode: capture EVERY remaining uid
                 // (incl uid 0 + system uids)
-                appendLine("$cmd -t mangle -A $CHAIN -j MARK --set-xmark $MARK")
+                for (proto in listOf("tcp", "udp")) appendLine("$cmd -t mangle -A $CHAIN -p $proto -j MARK --set-xmark $MARK")
             }
             appendLine("$cmd -t mangle -D OUTPUT -j $CHAIN 2>/dev/null || true")
             appendLine("$cmd -t mangle -A OUTPUT -j $CHAIN")
@@ -543,7 +556,7 @@ object RootProxyManager {
                 appendLine("ip6tables -t mangle -A $v6pre ! -i $TUN -p udp --dport 53 -j MARK --set-xmark $MARK")
                 appendLine("ip6tables -t mangle -A $v6pre ! -i $TUN -p tcp --dport 53 -j MARK --set-xmark $MARK")
                 bypassCidrsV6.forEach { appendLine("ip6tables -t mangle -A $v6pre ! -i $TUN -d $it -j RETURN") }
-                appendLine("ip6tables -t mangle -A $v6pre ! -i $TUN -j MARK --set-xmark $MARK")
+                for (proto in listOf("tcp", "udp")) appendLine("ip6tables -t mangle -A $v6pre ! -i $TUN -p $proto -j MARK --set-xmark $MARK")
                 appendLine("ip6tables -t mangle -D PREROUTING -j $v6pre 2>/dev/null || true")
                 appendLine("ip6tables -t mangle -A PREROUTING -j $v6pre")
                 // fail closed: any forwarded v6 that wasn't marked into the tun (e.g. the
@@ -582,6 +595,10 @@ object RootProxyManager {
             // routing rule + table
             appendLine("ip rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null || true")
             appendLine("ip -6 rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null || true")
+            for (family in listOf("ip", "ip -6")) {
+                appendLine("$family rule del fwmark $MARK priority $FAIL_PRIORITY unreachable 2>/dev/null || true")
+                appendLine("$family rule del fwmark $LEGACY_MARK table $TABLE priority $PRIORITY 2>/dev/null || true")
+            }
             appendLine("ip route flush table $TABLE 2>/dev/null || true")
             appendLine("ip -6 route flush table $TABLE 2>/dev/null || true")
             // LAN / tethering sharing (always cleaned, harmless if it was never set up)
@@ -606,9 +623,14 @@ object RootProxyManager {
             appendLine("ip6tables -t mangle -D PREROUTING -j ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || true")
             appendLine("ip6tables -t mangle -F ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || true")
             appendLine("ip6tables -t mangle -X ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || true")
-            for (pref in listOf(5000, 5010, 5020, 5025, 5026, 5027, 5030, 5040, 5050, 6000)) {
-                appendLine("ip rule del pref $pref 2>/dev/null || true")
-            }
+            // Match the actual rules we installed, never delete an OEM rule by priority alone.
+            for (rule in listOf(
+                "iif lo goto 6000 pref 5000", "iif $TUN lookup main suppress_prefixlength 0 pref 5010",
+                "iif $TUN goto 6000 pref 5020", "to 10.0.0.0/8 lookup main pref 5025",
+                "to 172.16.0.0/12 lookup main pref 5026", "to 192.168.0.0/16 lookup main pref 5027",
+                "from 10.0.0.0/8 lookup $TABLE pref 5030", "from 172.16.0.0/12 lookup $TABLE pref 5040",
+                "from 192.168.0.0/16 lookup $TABLE pref 5050", "nop pref 6000"
+            )) appendLine("ip rule del $rule 2>/dev/null || true")
             // tun device down + helper process
             appendLine("ip link set dev $TUN down 2>/dev/null || true")
             appendLine("[ -f '$pidFile' ] && kill \$(cat '$pidFile') 2>/dev/null || true")
