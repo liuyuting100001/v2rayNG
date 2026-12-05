@@ -628,22 +628,34 @@ object RootProxyManager {
             // routing rule + table
             appendLine("phase routing")
             appendLine("echo 'ROOT_STAGE: cleanup routing'")
-            appendLine("i=0; while [ \$i -lt 16 ] && ip rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
-            appendLine("i=0; while [ \$i -lt 16 ] && ip -6 rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
-            for (family in listOf("ip", "ip -6")) {
-                appendLine("i=0; while [ \$i -lt 16 ] && $family rule del fwmark $MARK priority $FAIL_PRIORITY unreachable 2>/dev/null; do i=\$((i+1)); done")
-                appendLine("i=0; while [ \$i -lt 16 ] && $family rule del fwmark $LEGACY_MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
+            // Snapshot each family once. Never issue deletion commands for absent priorities.
+            // A failed snapshot falls back to the original exact-selector deletion path.
+            appendLine("read_route_rules() { route_rules=\$(ip \"\$1\" rule show 2>/dev/null); route_read_ok=\$?; }")
+            appendLine("nl='")
+            appendLine("'")
+            appendLine("has_priority() { [ \"\$route_read_ok\" -ne 0 ] && return 0; case \"\$nl\$route_rules\" in *\"\$nl\$1:\"*) return 0 ;; *) return 1 ;; esac; }")
+            for (family in listOf("-4", "-6")) {
+                appendLine("read_route_rules $family")
+                appendLine("if has_priority $PRIORITY; then")
+                for (mark in listOf(MARK, LEGACY_MARK)) {
+                    appendLine("i=0; while [ \$i -lt 16 ] && ip $family rule del fwmark $mark table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
+                }
+                appendLine("fi")
+                appendLine("if has_priority $FAIL_PRIORITY; then")
+                appendLine("i=0; while [ \$i -lt 16 ] && ip $family rule del fwmark $MARK priority $FAIL_PRIORITY unreachable 2>/dev/null; do i=\$((i+1)); done")
+                appendLine("fi")
+                appendLine("ip $family route flush table $TABLE 2>/dev/null || true")
+                if (family == "-4") {
+                    // Match the exact legacy sharing selectors, never delete by priority alone.
+                    for (rule in listOf(
+                        "iif lo goto 6000 pref 5000", "iif $TUN lookup main suppress_prefixlength 0 pref 5010",
+                        "iif $TUN goto 6000 pref 5020", "to 10.0.0.0/8 lookup main pref 5025",
+                        "to 172.16.0.0/12 lookup main pref 5026", "to 192.168.0.0/16 lookup main pref 5027",
+                        "from 10.0.0.0/8 lookup $TABLE pref 5030", "from 172.16.0.0/12 lookup $TABLE pref 5040",
+                        "from 192.168.0.0/16 lookup $TABLE pref 5050", "nop pref 6000"
+                    )) appendLine("if has_priority " + rule.substringAfterLast(' ') + "; then ip rule del $rule 2>/dev/null || true; fi")
+                }
             }
-            appendLine("ip route flush table $TABLE 2>/dev/null || true")
-            appendLine("ip -6 route flush table $TABLE 2>/dev/null || true")
-            // Match the actual rules we installed, never delete an OEM rule by priority alone.
-            for (rule in listOf(
-                "iif lo goto 6000 pref 5000", "iif $TUN lookup main suppress_prefixlength 0 pref 5010",
-                "iif $TUN goto 6000 pref 5020", "to 10.0.0.0/8 lookup main pref 5025",
-                "to 172.16.0.0/12 lookup main pref 5026", "to 192.168.0.0/16 lookup main pref 5027",
-                "from 10.0.0.0/8 lookup $TABLE pref 5030", "from 172.16.0.0/12 lookup $TABLE pref 5040",
-                "from 192.168.0.0/16 lookup $TABLE pref 5050", "nop pref 6000"
-            )) appendLine("ip rule del $rule 2>/dev/null || true")
             // tun device down + helper process
             appendLine("phase hev")
             appendLine("echo 'ROOT_STAGE: cleanup HEV'")
