@@ -52,4 +52,17 @@
     <string name="local_privacy_allowed">Allowed</string>
     <string name="local_privacy_protected">Protected</string>
     <string name="local_privacy_loading">Reading installed apps</string>
+    <string name="local_privacy_experimental_paused">The experimental kill switch and forced encrypted DNS are unavailable while compatibility is being investigated. Standard Root routing remains active when connected.</string>
+    <string name="local_settings_mode_summary">Root mode, VPN mode, network sharing</string>
+    <string name="local_settings_vpn_summary">DNS, IPv6, interfaces and MTU</string>
+    <string name="local_settings_core_summary">Core, routing and resolver options</string>
+    <string name="local_settings_ui_summary">Appearance, language and display</string>
+    <string name="local_settings_mux_summary">Connection multiplexing and concurrency</string>
+    <string name="local_settings_fragment_summary">Packet fragmentation options</string>
+    <string name="local_settings_observatory_summary">Latency and load monitoring</string>
+    <string name="local_settings_privacy_summary">Tracker blocking, app firewall and activity</string>
+    <string name="local_settings_advanced_summary">Startup, testing and advanced options</string>
+    <string name="local_privacy_app_overview">App network access, trackers and permissions</string>
+    <string name="local_privacy_monitor_overview">Current connections and routing diagnostics</string>
+    <string name="local_privacy_copy_diagnostics">Copy diagnostic details</string>
 </resources>
