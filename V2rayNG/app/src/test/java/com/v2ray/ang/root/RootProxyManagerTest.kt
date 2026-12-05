@@ -110,4 +110,15 @@ class RootProxyManagerTest {
         val renewal = "--sport 546 --dport 547 -j RETURN"
         assertTrue(rules.indexOf(renewal) in 0 until rules.indexOf("-j REJECT"))
     }
+    @org.junit.jupiter.api.Test
+    fun `HEV retirement requires executable plus tunnel or config ownership`() {
+        val script = RootCleanupPolicy.retireHev("utun7788", "/data/test/tun2socks.yml", "/data/test/tun2socks.pid")
+        org.junit.jupiter.api.Assertions.assertTrue(script.contains("fdinfo"))
+        org.junit.jupiter.api.Assertions.assertTrue(script.contains("owns_hev"))
+        org.junit.jupiter.api.Assertions.assertTrue(script.contains("deleted"))
+        org.junit.jupiter.api.Assertions.assertTrue(script.contains("kill -9"))
+        val check = RootCleanupPolicy.verify("utun7788", "2024", listOf("CORE_FILTER"))
+        org.junit.jupiter.api.Assertions.assertTrue(check.contains("Table does not exist"))
+        org.junit.jupiter.api.Assertions.assertTrue(check.contains("ROOT_CLEANUP: incomplete"))
+    }
 }

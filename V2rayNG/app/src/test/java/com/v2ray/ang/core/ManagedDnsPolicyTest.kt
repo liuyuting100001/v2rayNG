@@ -41,4 +41,13 @@ class ManagedDnsPolicyTest {
         assertEquals(configured, ManagedDnsPolicy.vpnDnsServers(configured, true, "8.8.8.8"))
         assertEquals(listOf("8.8.8.8"), ManagedDnsPolicy.vpnDnsServers(configured.drop(1), false, "8.8.8.8"))
     }
+    @org.junit.jupiter.api.Test
+    fun `disabled IPv6 constrains proxy targets but not proxy only mode`() {
+        org.junit.jupiter.api.Assertions.assertEquals("ForceIPv4", ManagedDnsPolicy.proxyTargetStrategy(
+            ManagedDnsPolicy.ipv4Only(true, false, false)))
+        org.junit.jupiter.api.Assertions.assertNull(ManagedDnsPolicy.proxyTargetStrategy(
+            ManagedDnsPolicy.ipv4Only(false, false, false)))
+        org.junit.jupiter.api.Assertions.assertEquals(listOf("https://8.8.8.8/dns-query", "https://1.1.1.1/dns-query"),
+            ManagedDnsPolicy.encryptedResolvers())
+    }
 }

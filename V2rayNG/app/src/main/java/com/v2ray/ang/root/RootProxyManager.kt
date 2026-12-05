@@ -72,10 +72,14 @@ object RootProxyManager {
     var lastStartError: String? = null
         private set
 
+    @Synchronized
     fun start(context: Context): Boolean {
         lastStartError = null
         val keepPrivacy = privacyGuardRequested()
-        teardown(context, keepPrivacy)
+        if (!teardown(context, keepPrivacy)) {
+            lastStartError = "Previous Root routing could not be cleaned"
+            return false
+        }
         val script = buildTun2socksSetup(context) ?: run {
             lastStartError = "Root tunnel configuration failed"
             return false
@@ -99,8 +103,9 @@ object RootProxyManager {
      * and forwards tethered clients into it, WITHOUT capturing the device's own traffic
      * (that keeps flowing through the VpnService). Requires root.
      */
+    @Synchronized
     fun startClientSharing(context: Context): Boolean {
-        teardown(context)
+        if (!teardown(context)) return false
         val script = buildTun2socksSetup(context, captureDeviceTraffic = false, forceLanShare = true)
             ?: return false
         val result = RootShell.runScript(context, "setup_rules.sh", script)
@@ -114,13 +119,18 @@ object RootProxyManager {
     }
 
     /** Remove all rules and stop helper processes. Safe to call repeatedly. */
-    fun stop(context: Context, keepPrivacy: Boolean = false) {
-        teardown(context, keepPrivacy)
-        LogUtil.i(AppConfig.TAG, "RootProxyManager: routing removed; retained privacy rules=$keepPrivacy")
+    @Synchronized
+    fun stop(context: Context, keepPrivacy: Boolean = false): Boolean {
+        val removed = teardown(context, keepPrivacy)
+        LogUtil.i(AppConfig.TAG, "RootProxyManager: routing cleanup verified=$removed")
+        return removed
     }
 
-    private fun teardown(context: Context, keepPrivacy: Boolean = false) {
-        RootShell.runScript(context, "teardown_rules.sh", buildTeardown(context, keepPrivacy))
+    private fun teardown(context: Context, keepPrivacy: Boolean = false): Boolean {
+        val script = buildTeardown(context, keepPrivacy)
+        if (RootShell.runScript(context, "teardown_rules.sh", script).success) return true
+        LogUtil.w(AppConfig.TAG, "RootProxyManager: cleanup incomplete; retrying owned rules")
+        return RootShell.runScript(context, "teardown_rules.sh", script).success
     }
 
     // --------------------------------------------------------------- TUN2SOCKS
@@ -185,7 +195,7 @@ object RootProxyManager {
             // Protect the core (this app process) from the Android low-memory killer.
             // system_server keeps recomputing oom_score_adj for app processes, so a single
             // write would be reverted — re-pin it from a small root loop instead.
-            appendLine("nohup sh -c 'while true; do echo ${AppConfig.ROOT_OOM_SCORE} > /proc/$corePid/oom_score_adj 2>/dev/null; sleep 5; done' >/dev/null 2>&1 &")
+            appendLine("nohup sh -c 'while kill -0 $corePid 2>/dev/null; do echo ${AppConfig.ROOT_OOM_SCORE} > /proc/$corePid/oom_score_adj 2>/dev/null; sleep 5; done' >/dev/null 2>&1 &")
             appendLine("echo \$! > '$oomGuardPid'")
             // tun device node
             appendLine("if [ ! -e /dev/net/tun ]; then mkdir -p /dev/net; mknod /dev/net/tun c 10 200; chmod 666 /dev/net/tun; fi")
@@ -593,49 +603,46 @@ object RootProxyManager {
         val oomGuardPid = File(runDir, "oomguard.pid").absolutePath
         val corePid = Process.myPid()
         return buildString {
-            // Always remove legacy application firewall rules on upgrade or restart.
-            append(RootAppFirewall.teardown())
-            // Never retain obsolete blanket OUTPUT rejection on restart or failure.
-            append(RootPrivacyPolicy.teardown())
+            appendLine("cleanup_failed=0")
             // mangle (TUN2SOCKS), both families
             for (cmd in listOf("iptables", "ip6tables")) {
-                appendLine("$cmd -t mangle -D OUTPUT -j $CHAIN 2>/dev/null || true")
+                appendLine("while $cmd -t mangle -C OUTPUT -j $CHAIN 2>/dev/null; do $cmd -t mangle -D OUTPUT -j $CHAIN 2>/dev/null || break; done")
                 appendLine("$cmd -t mangle -F $CHAIN 2>/dev/null || true")
                 appendLine("$cmd -t mangle -X $CHAIN 2>/dev/null || true")
             }
             // IPv6 blackhole chain (only set up when v6 is disabled; harmless if absent)
-            appendLine("ip6tables -t filter -D OUTPUT -j ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || true")
+            appendLine("while ip6tables -t filter -C OUTPUT -j ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null; do ip6tables -t filter -D OUTPUT -j ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || break; done")
             appendLine("ip6tables -t filter -F ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || true")
             appendLine("ip6tables -t filter -X ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || true")
             // routing rule + table
-            appendLine("ip rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null || true")
-            appendLine("ip -6 rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null || true")
+            appendLine("while ip rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do :; done")
+            appendLine("while ip -6 rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do :; done")
             for (family in listOf("ip", "ip -6")) {
-                appendLine("$family rule del fwmark $MARK priority $FAIL_PRIORITY unreachable 2>/dev/null || true")
-                appendLine("$family rule del fwmark $LEGACY_MARK table $TABLE priority $PRIORITY 2>/dev/null || true")
+                appendLine("while $family rule del fwmark $MARK priority $FAIL_PRIORITY unreachable 2>/dev/null; do :; done")
+                appendLine("while $family rule del fwmark $LEGACY_MARK table $TABLE priority $PRIORITY 2>/dev/null; do :; done")
             }
             appendLine("ip route flush table $TABLE 2>/dev/null || true")
             appendLine("ip -6 route flush table $TABLE 2>/dev/null || true")
             // LAN / tethering sharing (always cleaned, harmless if it was never set up)
-            appendLine("iptables -D FORWARD -j ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null || true")
+            appendLine("while iptables -C FORWARD -j ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null; do iptables -D FORWARD -j ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null || break; done")
             appendLine("iptables -F ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null || true")
             appendLine("iptables -X ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null || true")
-            appendLine("iptables -t mangle -D FORWARD -o $TUN -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1350 2>/dev/null || true")
-            appendLine("iptables -t nat -D PREROUTING -j ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null || true")
+            appendLine("while iptables -t mangle -C FORWARD -o $TUN -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1350 2>/dev/null; do iptables -t mangle -D FORWARD -o $TUN -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1350 2>/dev/null || break; done")
+            appendLine("while iptables -t nat -C PREROUTING -j ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null; do iptables -t nat -D PREROUTING -j ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null || break; done")
             appendLine("iptables -t nat -F ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null || true")
             appendLine("iptables -t nat -X ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null || true")
             // device DNS DNAT chain (root mode)
-            appendLine("iptables -t nat -D OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
+            appendLine("while iptables -t nat -C OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null; do iptables -t nat -D OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || break; done")
             appendLine("iptables -t nat -F ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
             appendLine("iptables -t nat -X ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
-            appendLine("ip6tables -t nat -D OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
+            appendLine("while ip6tables -t nat -C OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null; do ip6tables -t nat -D OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || break; done")
             appendLine("ip6tables -t nat -F ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
             appendLine("ip6tables -t nat -X ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
             // IPv6 LAN-sharing chains (forward accept/reject + forwarded-client marking)
-            appendLine("ip6tables -D FORWARD -j ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null || true")
+            appendLine("while ip6tables -C FORWARD -j ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null; do ip6tables -D FORWARD -j ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null || break; done")
             appendLine("ip6tables -F ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null || true")
             appendLine("ip6tables -X ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null || true")
-            appendLine("ip6tables -t mangle -D PREROUTING -j ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || true")
+            appendLine("while ip6tables -t mangle -C PREROUTING -j ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null; do ip6tables -t mangle -D PREROUTING -j ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || break; done")
             appendLine("ip6tables -t mangle -F ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || true")
             appendLine("ip6tables -t mangle -X ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || true")
             // Match the actual rules we installed, never delete an OEM rule by priority alone.
@@ -646,15 +653,20 @@ object RootProxyManager {
                 "from 10.0.0.0/8 lookup $TABLE pref 5030", "from 172.16.0.0/12 lookup $TABLE pref 5040",
                 "from 192.168.0.0/16 lookup $TABLE pref 5050", "nop pref 6000"
             )) appendLine("ip rule del $rule 2>/dev/null || true")
+            // Detach privacy rules after the marking rules have been removed.
+            append(RootAppFirewall.teardown().replace("|| exit 1; done", "|| break; done"))
+            append(RootPrivacyPolicy.teardown().replace("|| exit 1; done", "|| break; done"))
             // tun device down + helper process
             appendLine("ip link set dev $TUN down 2>/dev/null || true")
-            appendLine("[ -f '$pidFile' ] && kill \$(cat '$pidFile') 2>/dev/null || true")
-            appendLine("rm -f '$pidFile'")
+            append(RootCleanupPolicy.retireHev(TUN, File(runDir, "tun2socks.yml").absolutePath, pidFile))
             // stop the OOM re-pin loop and restore the core process's LMK priority
-            appendLine("[ -f '$oomGuardPid' ] && kill \$(cat '$oomGuardPid') 2>/dev/null || true")
+            appendLine("p=\$(cat '$oomGuardPid' 2>/dev/null); case \"\$p\" in ''|*[!0-9]*) ;; *) if tr '\\000' ' ' < /proc/\$p/cmdline 2>/dev/null | grep -q 'oom_score_adj.*sleep 5'; then kill \"\$p\" 2>/dev/null || true; fi ;; esac")
             appendLine("rm -f '$oomGuardPid'")
             appendLine("echo 0 > /proc/$corePid/oom_score_adj 2>/dev/null || true")
-        }
+            append(RootCleanupPolicy.verify(TUN, TABLE.toString(), listOf(CHAIN, AppConfig.ROOT_V6_CHAIN,
+                AppConfig.ROOT_DNS_OUT_CHAIN, AppConfig.ROOT_DNS_CHAIN, AppConfig.ROOT_FWD_CHAIN,
+                AppConfig.ROOT_V6_FWD_CHAIN, AppConfig.ROOT_V6_PRE_CHAIN, "V2NG_EGRESS_OUT", "V2NG_PRIVACY_OUT")))
+        }.replace(Regex("\\b(ip6?tables)(?= -[tDFXCI])"), "\$1 -w 2")
     }
 }
 

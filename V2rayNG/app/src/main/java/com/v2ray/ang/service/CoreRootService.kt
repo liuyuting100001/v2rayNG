@@ -7,6 +7,7 @@ import android.os.IBinder
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.contracts.ServiceControl
 import com.v2ray.ang.core.CoreServiceManager
+import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.NotificationManager
 import com.v2ray.ang.handler.SettingsManager
@@ -18,7 +19,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.lang.ref.SoftReference
 
@@ -33,8 +33,15 @@ import java.lang.ref.SoftReference
  */
 class CoreRootService : Service(), ServiceControl {
 
+    private companion object {
+        var cleanupBarrier: Job? = null
+    }
+
     private var setupJob: Job? = null
-    @Volatile private var releaseOnDestroy = false
+    private var shutdownJob: Job? = null
+    private var cleaned = false
+    private var destroyed = false
+    private var restartRequested = false
 
     override fun onCreate() {
         super.onCreate()
@@ -44,53 +51,76 @@ class CoreRootService : Service(), ServiceControl {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
-        LogUtil.i(AppConfig.TAG, "StartCore-Root: command received")
-
-        if (CoreServiceManager.isRunning() || setupJob?.isActive == true) {
-            LogUtil.i(AppConfig.TAG, "StartCore-Root: Core is already running")
-            return START_STICKY
+        if (shutdownJob?.isActive != true && setupJob?.isActive != true &&
+            (cleanupBarrier?.isActive == true || !CoreServiceManager.isRunning())) {
+            startSession()
         }
-
-        releaseOnDestroy = false
-        setupJob = CoroutineScope(Dispatchers.IO).launch {
-            if (!RootProxyManager.armPrivacyGuard(this@CoreRootService)) {
-                LogUtil.e(AppConfig.TAG, "StartCore-Root: privacy guard could not be armed")
-                MessageHelper.sendMsg2UI(this@CoreRootService, AppConfig.MSG_STATE_START_FAILURE, "Root routing preparation failed")
-                stopSelf()
-                return@launch
-            }
-            // Core startup and Android-dependent UI/plugin work remain on the main thread.
-            val started = withContext(Dispatchers.Main.immediate) { CoreServiceManager.startCoreLoop(null) }
-            if (!started) {
-                LogUtil.e(AppConfig.TAG, "StartCore-Root: core failed to start; privacy guard retained if enabled")
-                stopSelf()
-                return@launch
-            }
-            if (!RootProxyManager.start(this@CoreRootService)) {
-                LogUtil.e(AppConfig.TAG, "StartCore-Root: failed to start root mode; privacy guard retained if enabled")
-                MessageHelper.sendMsg2UI(this@CoreRootService, AppConfig.MSG_STATE_START_FAILURE,
-                    RootProxyManager.lastStartError ?: "Root tunnel setup failed")
-                stopSelf()
-                return@launch
-            }
-            withContext(Dispatchers.Main.immediate) { CoreServiceManager.rootRoutingInstalled(this@CoreRootService) }
-        }
-
         return START_STICKY
     }
 
+    private fun startSession() {
+        cleaned = false
+        setupJob = CoroutineScope(Dispatchers.Main).launch {
+            cleanupBarrier?.join()
+            if (destroyed) return@launch
+            NotificationManager.ensureForeground()
+            val armed = withContext(Dispatchers.IO) { RootProxyManager.armPrivacyGuard(this@CoreRootService) }
+            if (!armed) {
+                MessageHelper.sendMsg2UI(this@CoreRootService, AppConfig.MSG_STATE_START_FAILURE, "Root routing preparation failed")
+                stopService()
+                return@launch
+            }
+            if (!CoreServiceManager.startCoreLoop(null)) {
+                stopService()
+                return@launch
+            }
+            val installed = withContext(Dispatchers.IO) { RootProxyManager.start(this@CoreRootService) }
+            if (!installed) {
+                MessageHelper.sendMsg2UI(this@CoreRootService, AppConfig.MSG_STATE_START_FAILURE,
+                    RootProxyManager.lastStartError ?: "Root tunnel setup failed")
+                stopService()
+                return@launch
+            }
+            CoreServiceManager.rootRoutingInstalled(this@CoreRootService)
+        }
+    }
+
+    /** Runs on Main; cancellation can join setup without blocking its Main continuations. */
+    private fun requestStop(restart: Boolean) {
+        restartRequested = restart && !destroyed
+        if (shutdownJob?.isActive == true) return
+        CoreServiceManager.beginRootStop()
+        shutdownJob = CoroutineScope(Dispatchers.Main).launch {
+            setupJob?.cancelAndJoin()
+            setupJob = null
+            val routingRemoved = withContext(Dispatchers.IO) { RootProxyManager.stop(this@CoreRootService) }
+            val stopped = CoreServiceManager.stopRootCoreLoop(this@CoreRootService, routingRemoved)
+            cleaned = stopped
+            if (destroyed) return@launch
+            if (!stopped) {
+                LogUtil.e(AppConfig.TAG, "StartCore-Root: cleanup incomplete")
+                stopSelf()
+                return@launch
+            }
+            if (restartRequested && SettingsManager.isRootMode()) {
+                shutdownJob = null
+                startSession()
+            } else {
+                val switchMode = restartRequested
+                stopSelf()
+                if (switchMode) LauncherManager.startService(applicationContext)
+            }
+        }
+    }
+
     override fun onDestroy() {
+        destroyed = true
+        restartRequested = false
+        if (!cleaned) {
+            if (shutdownJob?.isActive != true) requestStop(false)
+            cleanupBarrier = shutdownJob
+        }
         super.onDestroy()
-        // Wait for any in-flight async setup to finish before tearing down. The rules are
-        // installed off the main thread and can take seconds (the setup script waits for the
-        // tun to appear); if a stop arrives during that window, teardown would run first and
-        // the setup would then re-install the rules + tun pointing at a now-dead core,
-        // blackholing all traffic until the next start/stop cycle clears it.
-        runBlocking { setupJob?.cancelAndJoin() }
-        // Remove routing rules BEFORE stopping the core so traffic is never redirected
-        // to a dead listener. Synchronous on purpose — leaving rules behind breaks the net.
-        RootProxyManager.stop(this, keepPrivacy = !releaseOnDestroy && RootProxyManager.privacyGuardRequested())
-        CoreServiceManager.stopCoreLoop()
     }
 
     override fun getService(): Service = this
@@ -100,14 +130,11 @@ class CoreRootService : Service(), ServiceControl {
     }
 
     override fun stopService() {
-        releaseOnDestroy = true
-        stopSelf()
+        CoroutineScope(Dispatchers.Main).launch { requestStop(false) }
     }
 
-    /** A profile/network-policy restart should not deliberately open the physical network. */
-    fun stopForRestart() {
-        releaseOnDestroy = !SettingsManager.isRootMode() || !RootProxyManager.privacyGuardRequested()
-        stopSelf()
+    fun restartSession() {
+        CoroutineScope(Dispatchers.Main).launch { requestStop(true) }
     }
 
     override fun vpnProtect(socket: Int): Boolean = true

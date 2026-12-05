@@ -242,6 +242,14 @@ object CoreConfigManager {
         applyObservability(v2rayConfig, balancerStrategies)
         applySpeedDisabled(v2rayConfig)
         resolveOutboundDomainsToHosts(v2rayConfig)
+        val ipv4Only = ManagedDnsPolicy.ipv4Only(SettingsManager.isRootMode(),
+            SettingsManager.isVpnMode(), MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED))
+        if (ipv4Only) {
+            v2rayConfig.outbounds.filter { it.protocol == "vless" && it.targetStrategy.isNullOrBlank() }
+                .forEach { it.targetStrategy = ManagedDnsPolicy.proxyTargetStrategy(true) }
+            v2rayConfig.outbounds.filter { it.protocol == "freedom" && it.tag == AppConfig.TAG_DIRECT }
+                .forEach { it.ensureSockopt().domainStrategy = "ForceIPv4" }
+        }
 
         return v2rayConfig
     }
@@ -930,7 +938,7 @@ object CoreConfigManager {
         val secureDns = SettingsManager.isRootMode() &&
             MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)
         val remoteDns = if (secureDns) {
-            listOf("https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query")
+            ManagedDnsPolicy.encryptedResolvers()
         } else SettingsManager.getRemoteDnsServers()
         val domesticDns = SettingsManager.getDomesticDnsServers()
 
@@ -1163,7 +1171,9 @@ object CoreConfigManager {
         val proxyOutboundList = v2rayConfig.getAllProxyOutbound()
         val dns = v2rayConfig.dns ?: return
         val newHosts = dns.hosts?.toMutableMap() ?: mutableMapOf()
-        val preferIpv6 = MmkvManager.decodeSettingsBool(AppConfig.PREF_PREFER_IPV6) == true
+        val preferIpv6 = !ManagedDnsPolicy.ipv4Only(SettingsManager.isRootMode(), SettingsManager.isVpnMode(),
+            MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED)) &&
+            MmkvManager.decodeSettingsBool(AppConfig.PREF_PREFER_IPV6) == true
 
         for (item in proxyOutboundList) {
             val domain = item.getServerAddress()

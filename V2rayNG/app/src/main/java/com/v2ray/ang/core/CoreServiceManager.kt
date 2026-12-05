@@ -57,6 +57,7 @@ object CoreServiceManager {
     @Volatile
     private var isReloading = false
     @Volatile private var rootRoutingReady = false
+    @Volatile private var rootStopping = false
 
     /** Tun descriptor the core was started with, null in the proxy only and root run modes. */
     private var currentVpnInterface: ParcelFileDescriptor? = null
@@ -123,6 +124,7 @@ object CoreServiceManager {
 
         currentVpnInterface = vpnInterface
         rootRoutingReady = false
+        if (service is com.v2ray.ang.service.CoreRootService) rootStopping = false
         launchCore(service, vpnInterface)
         if (service !is com.v2ray.ang.service.CoreRootService) startNetworkMonitor(service)
     }
@@ -216,6 +218,36 @@ object CoreServiceManager {
             }
         }
 
+        return finishStop(service, true)
+    }
+
+    /** Quiesce handover before removing routes; native stop is awaited off the UI thread. */
+    fun beginRootStop() {
+        rootStopping = true
+        rootRoutingReady = false
+        connectionTestScope.coroutineContext.cancelChildren()
+        networkMonitor?.unregister()
+        networkMonitor = null
+        currentVpnInterface = null
+    }
+
+    suspend fun stopRootCoreLoop(service: Service, routingRemoved: Boolean): Boolean {
+        beginRootStop()
+        val stopped = withContext(Dispatchers.IO) {
+            synchronized(this@CoreServiceManager) {
+                try {
+                    if (isRunning()) coreController.stopLoop()
+                    !isRunning()
+                } catch (e: Exception) {
+                    LogUtil.e(AppConfig.TAG, "StartCore-Manager: Root core stop failed", e)
+                    false
+                }
+            }
+        }
+        return finishStop(service, routingRemoved && stopped)
+    }
+
+    private fun finishStop(service: Service, success: Boolean): Boolean {
         // Close existing browser dialer
         CoreNativeManager.reconcileBrowserDialer("")
         if (browserDialer != null) {
@@ -223,7 +255,9 @@ object CoreServiceManager {
             browserDialer = null
         }
 
-        MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_STOP_SUCCESS, "")
+        MessageHelper.sendMsg2UI(service,
+            if (success) AppConfig.MSG_STATE_STOP_SUCCESS else AppConfig.MSG_STATE_START_FAILURE,
+            if (success) "" else "Root cleanup incomplete")
         NotificationManager.cancelNotification()
 
         try {
@@ -232,7 +266,7 @@ object CoreServiceManager {
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to unregister receiver", e)
         }
 
-        return true
+        return success
     }
 
     /**
@@ -262,9 +296,11 @@ object CoreServiceManager {
      *
      * @return True if the core is running again.
      */
+    @Synchronized
     private fun reloadCore(): Boolean {
         if (isReloading) return false
         val service = getService() ?: return false
+        if (service is com.v2ray.ang.service.CoreRootService && (rootStopping || !rootRoutingReady)) return false
         if (!isRunning()) return false
 
         return try {
@@ -515,14 +551,14 @@ object CoreServiceManager {
                     // daemon before stopping it instead of relying on possibly stale UI state.
                     if (isOrderedBroadcast) resultCode = Activity.RESULT_OK
 
+                    if (serviceControl is com.v2ray.ang.service.CoreRootService) {
+                        serviceControl.restartSession()
+                        return
+                    }
                     val pendingResult = goAsync()
                     CoroutineScope(Dispatchers.Default).launch {
                         try {
-                            if (serviceControl is com.v2ray.ang.service.CoreRootService) {
-                                serviceControl.stopForRestart()
-                            } else {
-                                serviceControl.stopService()
-                            }
+                            serviceControl.stopService()
                             delay(500L)
                             LauncherManager.startService(serviceControl.getService())
                         } finally {
