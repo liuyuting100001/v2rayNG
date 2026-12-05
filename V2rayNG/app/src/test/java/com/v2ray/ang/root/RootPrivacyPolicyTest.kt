@@ -50,16 +50,12 @@ class RootPrivacyPolicyTest {
         assertFalse(selected.contains("--uid-owner 10000-99999 -j REJECT"))
     }
 
-    @Test fun trackerExceptionsRemoveParentAndChild() {
-        val domains = sequenceOf("example.com", "a.example.com", "# comment", "tracking.test", "127.0.0.1")
-        assertEquals(listOf("tracking.test"), RootTrackerPolicy.parse(domains, "a.example.com"))
-    }
-
-    @Test fun onlyLiteralSdkNamespacesAreAccepted() {
-        assertEquals("com.example.sdk", RootAppAudit.literalNamespace("com.example.sdk."))
-        assertEquals("com.example.sdk", RootAppAudit.literalNamespace("^com\\.example\\.sdk"))
-        assertNull(RootAppAudit.literalNamespace("com.example.*"))
-        assertNull(RootAppAudit.literalNamespace("com.example.(a|b)"))
+    @Test fun retiredAppFirewallOnlyRemovesOwnedChains() {
+        val script = RootAppFirewall.teardown()
+        assertTrue(script.contains("-D OUTPUT -j V2NG_PRIVACY_OUT"))
+        assertTrue(script.contains("-X V2NG_PRIVACY_OUT"))
+        assertFalse(script.contains("-j REJECT"))
+        assertFalse(script.contains("-F OUTPUT"))
     }
 
     @Test fun markedGuardUsesFinalEgressForBothAddressFamilies() {

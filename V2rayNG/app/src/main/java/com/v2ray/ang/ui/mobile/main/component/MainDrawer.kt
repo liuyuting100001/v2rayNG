@@ -129,7 +129,7 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     SettingsOverviewRow(
                         title = stringResource(R.string.local_privacy_policy_title),
-                        summary = stringResource(R.string.local_privacy_app_overview),
+                        summary = stringResource(R.string.local_settings_privacy_summary),
                         iconRes = R.drawable.ic_per_apps_24dp,
                         tone = 2,
                         onClick = open,

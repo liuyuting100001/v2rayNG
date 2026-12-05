@@ -60,7 +60,7 @@
     <string name="local_settings_mux_summary">连接复用与并发</string>
     <string name="local_settings_fragment_summary">数据包分片选项</string>
     <string name="local_settings_observatory_summary">延迟与负载监测</string>
-    <string name="local_settings_privacy_summary">追踪拦截、应用防火墙、网络活动</string>
+    <string name="local_settings_privacy_summary">加密 DNS 与防泄漏</string>
     <string name="local_settings_advanced_summary">启动、网络测试与高级选项</string>
     <string name="local_privacy_app_overview">应用联网权限、追踪 SDK 与权限管理</string>
     <string name="local_privacy_monitor_overview">当前连接与路由诊断</string>

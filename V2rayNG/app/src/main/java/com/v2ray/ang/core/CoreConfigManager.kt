@@ -19,7 +19,6 @@ import com.v2ray.ang.extension.isNotNullEmpty
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.root.RootPrivacyPolicy
-import com.v2ray.ang.root.RootTrackerPolicy
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
@@ -45,10 +44,9 @@ object CoreConfigManager {
                 )
             if (configContext.isCustom) {
                 if (SettingsManager.isRootMode() &&
-                    (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false) ||
-                     MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_TRACKER_BLOCK, false))) {
+                    MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)) {
                     return ConfigResult(status = false, guid = guid,
-                        errorMessage = "Custom JSON is not compatible with managed Root DNS/tracker policy")
+                        errorMessage = "Custom JSON is not compatible with managed Root DNS policy")
                 }
                 return buildV2rayCustomConfig(configContext)
             }
@@ -216,8 +214,8 @@ object CoreConfigManager {
         configureFakeDns(v2rayConfig)
         configureDns(configContext, v2rayConfig, policyGroupBalancerTags)
         configureLocalDns(configContext, v2rayConfig)
-        configureRootModeDns(configContext.context, v2rayConfig)
-        if (SettingsManager.isVpnMode() && MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED)) {
+        configureRootModeDns(v2rayConfig)
+        if (!SettingsManager.isRootMode() && SettingsManager.isVpnMode() && MmkvManager.decodeSettingsBool(AppConfig.PREF_LOCAL_DNS_ENABLED)) {
             prioritizeManagedDnsTransport(v2rayConfig)
         }
 
@@ -720,25 +718,10 @@ object CoreConfigManager {
      * proxy instead of leaking to (or being mis-resolved by) the local network resolver.
      * Independent of the local-DNS toggle, which is not exposed for root mode.
      */
-    private fun configureRootModeDns(context: Context, v2rayConfig: V2rayConfig) {
+    private fun configureRootModeDns(v2rayConfig: V2rayConfig) {
         if (!SettingsManager.isRootMode()) return
 
         // DNS resolver choice is made in configureDns before domain-specific rules are built.
-
-        if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_TRACKER_BLOCK, false)) {
-            val exceptions = MmkvManager.decodeSettingsString(RootPrivacyPolicy.PREF_TRACKER_ALLOW, "").orEmpty()
-            val blocked = RootTrackerPolicy.read(context, exceptions)
-            val hosts = requireNotNull(v2rayConfig.dns).hosts.orEmpty().toMutableMap()
-            blocked.forEach { hosts["domain:$it"] = "#3" }
-            v2rayConfig.dns?.hosts = hosts
-            if (blocked.isNotEmpty()) {
-                v2rayConfig.routing.rules.add(0, V2rayConfig.RoutingBean.RulesBean(
-                    inboundTag = listOf("socks"),
-                    domain = blocked.map { "domain:$it" },
-                    outboundTag = AppConfig.TAG_BLOCKED,
-                ))
-            }
-        }
 
         // The built-in DNS module emits queries with TAG_DNS. Preserve the configured
         // proxy/balancer target, but prevent generic destination-IP rules from taking

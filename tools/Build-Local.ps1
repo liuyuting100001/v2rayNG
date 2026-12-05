@@ -148,68 +148,12 @@ try {
         Save-Metadata $nativeMetaPath @{ apkSha256 = $apkHash; hashes = $hashes }
     }
 
-    Show-Stage 2 'Verify local privacy databases'
-    # Public data checks every 24 hours; immutable commit URLs and local SHA256 validation.
+    Show-Stage 2 'Prepare network client assets'
+    # Remove only the retired feature's generated data from previous local builds.
     $privacyAssets = Join-Path $root 'V2rayNG\app\src\main\assets\privacy'
-    New-Item -ItemType Directory -Force $privacyAssets | Out-Null
-    function Sync-PrivacyData($kind, $repo, $ref, $files) {
-        $metaPath = Join-Path $libs "$kind-data-cache.json"
-        $meta = Read-Metadata $metaPath
-        $valid = $meta -and $meta.revision -match '^[a-f0-9]{40}$'
-        $sourceName = if ($kind -eq 'HaGeZi') { 'HAGEZI-SOURCE.txt' } else { 'EXODUS-SOURCE.txt' }
-        foreach ($name in @($files.Keys) + @($sourceName)) {
-            $dest = Join-Path $privacyAssets $name
-            if (!$valid -or !(Test-Path $dest) -or (File-Hash $dest) -ne $meta.hashes.PSObject.Properties[$name].Value) { $valid = $false }
-        }
-        if ($valid -and (Is-Fresh $metaPath)) {
-            Write-Host "CACHE HIT $kind revision: $($meta.revision)"
-            return
-        }
-        $revision = (Invoke-RestMethod "https://api.github.com/repos/$repo/commits/$ref" -TimeoutSec 45).sha
-        if ($revision -notmatch '^[a-f0-9]{40}$') { throw "Invalid $kind revision" }
-        if ($valid -and $meta.revision -eq $revision) {
-            Save-Metadata $metaPath $meta
-            Write-Host "Unchanged $kind revision: $revision"
-            return
-        }
-        foreach ($name in $files.Keys) {
-            $dest = Join-Path $privacyAssets $name
-            Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/$repo/$revision/$($files[$name])" -OutFile "$dest.partial" -TimeoutSec 120
-        }
-        if ($kind -eq 'HaGeZi') {
-            $validDomains = @(Get-Content (Join-Path $privacyAssets 'native.samsung-onlydomains.txt.partial') | Where-Object { $_ -match '^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+$' })
-            if ($validDomains.Count -lt 20 -or $validDomains.Count -gt 20000) { throw 'Unexpected tracker-list format or size' }
-            if ((Get-Content (Join-Path $privacyAssets 'HAGEZI-LICENSE.txt.partial') -Raw) -notmatch 'GNU GENERAL PUBLIC LICENSE') { throw 'Unexpected tracker-list license' }
-            $sourceName = 'HAGEZI-SOURCE.txt'
-            $sourceText = "https://github.com/$repo/tree/$revision"
-        } else {
-            $db = Get-Content (Join-Path $privacyAssets 'exodus-trackers.json.partial') -Raw -Encoding UTF8 | ConvertFrom-Json
-            if (@($db.trackers.PSObject.Properties).Count -lt 100) { throw 'Invalid Exodus snapshot' }
-            $sourceName = 'EXODUS-SOURCE.txt'
-            $sourceText = @('Exodus Privacy tracker database, Open Database License 1.0',
-                'https://opendatacommons.org/licenses/odbl/1-0/',
-                'Original database: https://reports.exodus-privacy.eu.org/',
-                "Unmodified snapshot: https://raw.githubusercontent.com/$repo/$revision/app/src/main/assets/trackers.json")
-        }
-        $sourceDest = Join-Path $privacyAssets $sourceName
-        Set-Content -LiteralPath "$sourceDest.partial" -Value $sourceText -Encoding UTF8
-        Publish-IfChanged "$sourceDest.partial" $sourceDest
-        $hashes = @{}
-        foreach ($name in $files.Keys) {
-            $dest = Join-Path $privacyAssets $name
-            Publish-IfChanged "$dest.partial" $dest
-            $hashes[$name] = File-Hash $dest
-        }
-        $hashes[$sourceName] = File-Hash $sourceDest
-        Save-Metadata $metaPath @{ revision = $revision; hashes = $hashes }
-        Write-Host "$kind revision: $revision"
-    }
-    Sync-PrivacyData 'HaGeZi' 'hagezi/dns-blocklists' 'main' @{
-        'native.samsung-onlydomains.txt' = 'wildcard/native.samsung-onlydomains.txt'
-        'HAGEZI-LICENSE.txt' = 'LICENSE'
-    }
-    Sync-PrivacyData 'Exodus' 'TrackerControl/tracker-control-android' 'master' @{
-        'exodus-trackers.json' = 'app/src/main/assets/trackers.json'
+    foreach ($name in @('native.samsung-onlydomains.txt','HAGEZI-LICENSE.txt','HAGEZI-SOURCE.txt','exodus-trackers.json','EXODUS-SOURCE.txt')) {
+        $oldAsset = Join-Path $privacyAssets $name
+        if (Test-Path -LiteralPath $oldAsset -PathType Leaf) { Remove-Item -LiteralPath $oldAsset -Force }
     }
     Write-Host ("Dependency preparation: {0:N1}s" -f $prepareTimer.Elapsed.TotalSeconds)
 

@@ -178,27 +178,8 @@ object RootProxyManager {
 
         val carrierInterfaces = if (captureDeviceTraffic) RootPrivacyPolicy.carrierInterfaces(context) else emptyList()
 
-        val blockedUids = if (captureDeviceTraffic) {
-            try {
-                RootAppFirewall.resolveBlockedUids(
-                    context,
-                    MmkvManager.decodeSettingsString(RootAppFirewall.PREF_BLOCKED_PACKAGES, "").orEmpty(),
-                    MmkvManager.decodeSettingsString(RootPrivacyPolicy.PREF_REVIEWED_SYSTEM, "").orEmpty()
-                )
-            } catch (e: IllegalArgumentException) {
-                LogUtil.e(AppConfig.TAG, "Root firewall policy rejected: ${e.message}")
-                return null
-            }
-        } else emptyList()
-
         return buildString {
             appendLine("set -e")
-            // Install explicit deny policy last at OUTPUT position 1 so it cannot be
-            // overridden by a subsequent egress-guard return.
-            if (captureDeviceTraffic) {
-                if (blockedUids.isEmpty()) append(RootAppFirewall.teardown())
-                else append(RootAppFirewall.setup(blockedUids))
-            }
             appendLine("echo 'ROOT_STAGE: launch HEV'")
             appendLine("BIN='${bin.absolutePath}'")
             // Protect the core (this app process) from the Android low-memory killer.
@@ -612,7 +593,8 @@ object RootProxyManager {
         val oomGuardPid = File(runDir, "oomguard.pid").absolutePath
         val corePid = Process.myPid()
         return buildString {
-            if (!keepPrivacy) append(RootAppFirewall.teardown())
+            // Always remove legacy application firewall rules on upgrade or restart.
+            append(RootAppFirewall.teardown())
             // Never retain obsolete blanket OUTPUT rejection on restart or failure.
             append(RootPrivacyPolicy.teardown())
             // mangle (TUN2SOCKS), both families

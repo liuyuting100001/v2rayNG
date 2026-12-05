@@ -195,10 +195,7 @@ dependencies {
     implementation(libs.mmkv.static)
     implementation(libs.gson)
     implementation(libs.okhttp)
-    // Google-maintained read-only DEX parser for local app tracker audits.
-    implementation("com.android.tools.smali:smali-dexlib2:3.0.9")
-    // dexlib2 uses Guava at runtime; expose the full Android variant on the compile
-    // classpath as CameraX and WorkManager expose ListenableFuture in their APIs.
+    // Keep ListenableFuture available to CameraX and WorkManager callers.
     implementation("com.google.guava:guava:33.4.8-android")
 
     // Reactive and Utility Libraries
