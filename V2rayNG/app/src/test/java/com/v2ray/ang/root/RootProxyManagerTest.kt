@@ -89,12 +89,18 @@ class RootProxyManagerTest {
     }
 
     @Test
-    fun `guard rejects only marked traffic outside tun`() {
+    fun `guard drops only marked traffic outside tun at final egress`() {
         val rules = RootPrivacyPolicy.markedEgressGuard("0x01000000/0x01000000", true)
-        val rejects = rules.lineSequence().filter { it.endsWith("-j REJECT") }.toList()
-        assertEquals(2, rejects.size)
-        assertTrue(rejects.all { it.contains("-m mark --mark 0x01000000/0x01000000 ! -o utun7788") })
+        val drops = rules.lineSequence().filter { it.endsWith("-j DROP") }.toList()
+        assertEquals(listOf(
+            "iptables -t mangle -A V2NG_EGRESS_OUT -m mark --mark 0x01000000/0x01000000 ! -o utun7788 -j DROP",
+            "ip6tables -t mangle -A V2NG_EGRESS_OUT -m mark --mark 0x01000000/0x01000000 ! -o utun7788 -j DROP",
+        ), drops)
+        assertTrue(rules.contains("iptables -t mangle -I POSTROUTING 1 -j V2NG_EGRESS_OUT"))
+        assertTrue(rules.contains("ip6tables -t mangle -I POSTROUTING 1 -j V2NG_EGRESS_OUT"))
+        assertFalse(rules.contains("-t filter"))
         assertFalse(rules.contains("--uid-owner"))
+        assertFalse(rules.contains("-j REJECT"))
     }
 
 
