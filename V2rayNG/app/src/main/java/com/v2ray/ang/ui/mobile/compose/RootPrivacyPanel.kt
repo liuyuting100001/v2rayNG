@@ -104,11 +104,13 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
                     })
                 }
                 }
-                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column {
-                SettingsMenuItem(title = stringResource(R.string.local_privacy_apps), onClick = { showApps = true })
-                SettingsMenuItem(title = stringResource(R.string.local_privacy_monitor), onClick = { showMonitor = true })
-                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    SettingsOverviewRow(title = stringResource(R.string.local_privacy_apps),
+                        summary = stringResource(R.string.local_privacy_app_overview), iconRes = R.drawable.ic_per_apps_24dp,
+                        last = false, tone = 1, onClick = { showApps = true })
+                    SettingsOverviewRow(title = stringResource(R.string.local_privacy_monitor),
+                        summary = stringResource(R.string.local_privacy_monitor_overview), iconRes = R.drawable.ic_logcat_24dp,
+                        first = false, tone = 1, onClick = { showMonitor = true })
                 }
                 Text(stringResource(R.string.local_privacy_experimental_paused), style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
