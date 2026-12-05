@@ -31,3 +31,8 @@ A trusted Root/kernel is assumed. This does not defeat privileged malicious kern
 ## Third-party data
 HaGeZi DNS Blocklists: https://github.com/hagezi/dns-blocklists (GPL-3.0).
 Exodus Privacy tracker database: https://reports.exodus-privacy.eu.org/ (ODbL 1.0), bundled snapshot from https://github.com/TrackerControl/tracker-control-android. Build records source revisions and hashes. No device data is used when downloading these public lists.
+
+## Follow-up after device feedback
+The previous UID-wide OUTPUT rejection caused loss of connectivity in the user's test. Production startup and teardown now remove the obsolete chain; its setting is not migrated. The replacement is opt-in unreachable fallback routes within the dedicated marked routing table. It cannot prevent leaks when marking or policy rules are absent, during service stop, or if the fallback route installation fails. It is not a verified kill switch. The old rule-generator tests do not validate this new mechanism on Android.
+
+Mobile design now uses separate settings category pages, full-screen privacy/firewall/connection views, shared Material components, moderate shape tokens and differentiated OLED surfaces. Profile editors, other secondary screens and visual device acceptance remain outstanding. References: https://github.com/android/androidify and AOSP SettingsLib. No cloud build or automatic install.
