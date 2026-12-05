@@ -48,6 +48,7 @@ import com.v2ray.ang.handler.MmkvManager.rememberMmkvString
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.root.RootManager
 import com.v2ray.ang.ui.mobile.compose.RootPrivacyPanel
+import com.v2ray.ang.ui.mobile.compose.SettingsOverviewRow
 import com.v2ray.ang.ui.mobile.base.BaseComponentActivity
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.CollapsiblePreferenceGroupHeader
@@ -243,11 +244,31 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (selectedCategory == null) {
-                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column {
-                        SettingsMenuItem(title = stringResource(R.string.local_privacy_policy_title), onClick = { showPrivacyPanel = true })
-                        categories.forEach { (key, title) ->
-                            SettingsMenuItem(title = stringResource(title), onClick = { selectedCategory = key })
+                val overviewGroups = listOf(
+                    listOf(
+                        Triple("modeSettingsExpanded", R.string.local_settings_mode_summary, R.drawable.ic_routing_24dp),
+                        Triple("vpnSettingsExpanded", R.string.local_settings_vpn_summary, R.drawable.ic_per_apps_24dp),
+                        Triple("coreSettingsExpanded", R.string.local_settings_core_summary, R.drawable.ic_settings_24dp)
+                    ),
+                    listOf(Triple("uiSettingsExpanded", R.string.local_settings_ui_summary, R.drawable.ic_settings_24dp)),
+                    listOf(
+                        Triple("muxSettingsExpanded", R.string.local_settings_mux_summary, R.drawable.ic_routing_24dp),
+                        Triple("fragmentSettingsExpanded", R.string.local_settings_fragment_summary, R.drawable.ic_file_24dp),
+                        Triple("observatorySettingsExpanded", R.string.local_settings_observatory_summary, R.drawable.ic_logcat_24dp)
+                    ),
+                    listOf(
+                        Triple("privacy", R.string.local_settings_privacy_summary, R.drawable.ic_per_apps_24dp),
+                        Triple("advancedSettingsExpanded", R.string.local_settings_advanced_summary, R.drawable.ic_settings_24dp)
+                    )
+                )
+                overviewGroups.forEachIndexed { groupIndex, group ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        group.forEachIndexed { index, (key, description, icon) ->
+                            val title = if (key == "privacy") R.string.local_privacy_policy_title
+                                else categories.first { it.first == key }.second
+                            SettingsOverviewRow(title = stringResource(title), summary = stringResource(description),
+                                iconRes = icon, first = index == 0, last = index == group.lastIndex, tone = groupIndex,
+                                onClick = { if (key == "privacy") showPrivacyPanel = true else selectedCategory = key })
                         }
                     }
                 }
