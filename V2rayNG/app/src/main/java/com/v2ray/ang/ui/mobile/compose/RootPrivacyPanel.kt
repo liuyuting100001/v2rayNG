@@ -65,6 +65,21 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
     fun apply() {
         if (rootMode) PrivacyRestart.request(context)
     }
+    if (showApps) {
+        RootPrivacyAppPicker(blocked, reviewed, { showApps = false }) { newBlocked, newReviewed ->
+        reviewed = newReviewed
+        blocked = newBlocked
+        MmkvManager.encodeSettings(RootPrivacyPolicy.PREF_REVIEWED_SYSTEM, reviewed)
+        MmkvManager.encodeSettings(RootAppFirewall.PREF_BLOCKED_PACKAGES, blocked)
+        showApps = false
+        apply()
+    }
+        return
+    }
+    if (showMonitor) {
+        RootPrivacyMonitor { showMonitor = false }
+        return
+    }
     BackHandler(onBack = onDismiss)
     Scaffold(
         topBar = { AppTopBar(title = stringResource(R.string.local_privacy_policy_title), onBackClick = onDismiss) }
@@ -117,13 +132,5 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
             }
         }
     }
-    if (showApps) RootPrivacyAppPicker(blocked, reviewed, { showApps = false }) { newBlocked, newReviewed ->
-        reviewed = newReviewed
-        blocked = newBlocked
-        MmkvManager.encodeSettings(RootPrivacyPolicy.PREF_REVIEWED_SYSTEM, reviewed)
-        MmkvManager.encodeSettings(RootAppFirewall.PREF_BLOCKED_PACKAGES, blocked)
-        showApps = false
-        apply()
-    }
-    if (showMonitor) RootPrivacyMonitor { showMonitor = false }
+
 }
