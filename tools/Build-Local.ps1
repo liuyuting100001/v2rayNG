@@ -164,12 +164,51 @@ try {
     }
     # Confirmed by the actual Windows task listing for this project.
     # No extra Gradle task-discovery invocation; tests remain mandatory.
-    Show-Stage 3 'Gradle compilation, lint and unit tests (live task progress below)'
+    Show-Stage 3 'Gradle compilation and unit tests (live task progress below)'
     # Clear the host progress region so Gradle owns the live rich console.
     Write-Progress -Id 71 -Activity 'v2rayNG local build' -Completed
     $buildTimer = [Diagnostics.Stopwatch]::StartNew()
-    & .\gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=rich --non-interactive '-PABI_FILTERS=arm64-v8a'
-    Check-Exit 'Gradle'
+    # Rich Gradle rendering bypasses PowerShell 5.1 transcripts. Capture both native
+    # streams on disk first, then render progress independently of the compiler.
+    $gradleLog = Join-Path ([Environment]::GetFolderPath('Desktop')) 'v2rayNG-Gradle.txt'
+    $gradleErr = Join-Path $env:TEMP 'v2rayNG-Gradle-stderr.txt'
+    $gradleArgs = '/d /c gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=plain --stacktrace -PABI_FILTERS=arm64-v8a 2>&1'
+    $proc = Start-Process -FilePath $env:ComSpec -ArgumentList $gradleArgs -WorkingDirectory (Get-Location).Path -NoNewWindow -PassThru -RedirectStandardOutput $gradleLog -RedirectStandardError $gradleErr
+    $frames = @('|','/','-','\')
+    $frame = 0
+    $lastTask = 'Gradle'
+    $lastReported = ''
+    try {
+        while (!$proc.HasExited) {
+            $tail = @(Get-Content -LiteralPath $gradleLog -Tail 20 -ErrorAction SilentlyContinue)
+            $task = $tail | Where-Object { $_ -match '^> Task ' } | Select-Object -Last 1
+            if ($task) { $lastTask = $task }
+            $elapsed = $buildTimer.Elapsed.ToString('mm\:ss')
+            $status = '{0}  {1}  {2}' -f $frames[$frame % $frames.Count], $elapsed, $lastTask
+            Write-Progress -Id 72 -Activity 'Gradle: compile / test / package' -Status $status -PercentComplete -1
+            if ($lastTask -ne $lastReported) {
+                Write-Host $lastTask -ForegroundColor Cyan
+                $lastReported = $lastTask
+            }
+            $frame++
+            Start-Sleep -Milliseconds 350
+            $proc.Refresh()
+        }
+        $proc.WaitForExit()
+        $gradleExit = $proc.ExitCode
+    } finally {
+        Write-Progress -Id 72 -Activity 'Gradle: compile / test / package' -Completed
+        if (Test-Path $gradleErr) {
+            $extra = Get-Content -LiteralPath $gradleErr -Raw -ErrorAction SilentlyContinue
+            if ($extra) { Add-Content -LiteralPath $gradleLog -Value $extra }
+        }
+        Write-Host "Gradle log: $gradleLog"
+    }
+    if ($gradleExit -ne 0) {
+        Write-Host '===== GRADLE ERROR =====' -ForegroundColor Red
+        Get-Content -LiteralPath $gradleLog -Tail 100 | ForEach-Object { Write-Host $_ }
+        throw "Gradle failed (exit $gradleExit); see $gradleLog"
+    }
     Write-Host ("Gradle build and tests: {0:N1}s" -f $buildTimer.Elapsed.TotalSeconds)
     if (!(Test-Path $signer)) {
         $candidate = Get-ChildItem "$sdk\build-tools" -Directory -ErrorAction SilentlyContinue |
