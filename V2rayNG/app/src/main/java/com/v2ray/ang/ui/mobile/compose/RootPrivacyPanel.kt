@@ -54,8 +54,6 @@ private object PrivacyRestart {
 internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val rootMode = SettingsManager.isRootMode()
-    var guard by remember { mutableStateOf(MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) }
-    var dns by remember { mutableStateOf(MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)) }
     var tracker by remember { mutableStateOf(MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_TRACKER_BLOCK, false)) }
     var exceptions by remember { mutableStateOf(MmkvManager.decodeSettingsString(RootPrivacyPolicy.PREF_TRACKER_ALLOW, "").orEmpty()) }
     var blocked by remember { mutableStateOf(MmkvManager.decodeSettingsString(RootAppFirewall.PREF_BLOCKED_PACKAGES, "").orEmpty()) }
@@ -91,20 +89,6 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
                 if (!rootMode) Text(stringResource(R.string.local_privacy_enable_root))
                 Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column {
-                SettingsSwitchItem(title = stringResource(R.string.local_privacy_guard),
-                    summary = stringResource(R.string.local_privacy_guard_help), checked = guard,
-                    enabled = rootMode, onCheckedChange = {
-                        guard = it
-                        MmkvManager.encodeSettings(RootPrivacyPolicy.PREF_EGRESS_GUARD, it)
-                        apply()
-                    })
-                SettingsSwitchItem(title = stringResource(R.string.local_privacy_dns),
-                    summary = stringResource(R.string.local_privacy_dns_help), checked = dns,
-                    enabled = rootMode, onCheckedChange = {
-                        dns = it
-                        MmkvManager.encodeSettings(RootPrivacyPolicy.PREF_SECURE_DNS, it)
-                        apply()
-                    })
                 SettingsSwitchItem(title = stringResource(R.string.local_privacy_tracker),
                     summary = stringResource(R.string.local_privacy_tracker_help), checked = tracker,
                     enabled = rootMode, onCheckedChange = {
@@ -126,6 +110,8 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
                 SettingsMenuItem(title = stringResource(R.string.local_privacy_monitor), onClick = { showMonitor = true })
                 }
                 }
+                Text(stringResource(R.string.local_privacy_experimental_paused), style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
                 Text(stringResource(R.string.local_privacy_apply_help), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
                 NavigationBarsSpacer()
