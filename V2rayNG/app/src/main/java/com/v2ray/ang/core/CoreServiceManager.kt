@@ -241,6 +241,11 @@ object CoreServiceManager {
 
     suspend fun stopRootCoreLoop(service: Service, routingRemoved: Boolean): Boolean {
         beginRootStop()
+        // Keep the listener and command receiver alive if routing still owns traffic.
+        if (!routingRemoved) {
+            MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, "Root cleanup incomplete")
+            return false
+        }
         val stopped = withContext(Dispatchers.IO) {
             synchronized(this@CoreServiceManager) {
                 try {
@@ -252,7 +257,11 @@ object CoreServiceManager {
                 }
             }
         }
-        return finishStop(service, routingRemoved && stopped)
+        if (!stopped) {
+            MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, "Root core stop incomplete")
+            return false
+        }
+        return finishStop(service, true)
     }
 
     private fun finishStop(service: Service, success: Boolean): Boolean {
