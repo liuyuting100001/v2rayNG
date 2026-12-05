@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import com.v2ray.ang.R
@@ -193,9 +194,10 @@ fun MainScreen(
                 )
                 FilledTonalButton(
                     onClick = { showPrivacy = true },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 ) {
-                    Text(stringResource(R.string.local_privacy_policy_title))
+                    Text(stringResource(R.string.local_privacy_policy_title), style = MaterialTheme.typography.labelLarge)
                 }
                 }
             },
