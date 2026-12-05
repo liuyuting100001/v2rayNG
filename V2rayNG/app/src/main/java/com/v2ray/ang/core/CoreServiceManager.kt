@@ -48,6 +48,7 @@ object CoreServiceManager {
 
     private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
     private val mMsgReceive = ReceiveMessageHandler()
+    private var controlReceiverOwner: Service? = null
     private var currentConfig: ProfileItem? = null
     private var processFinder: XrayProcessFinder? = null
     private var browserDialer: IDialerService? = null
@@ -114,14 +115,21 @@ object CoreServiceManager {
         }
     }
 
-    @Throws(Exception::class)
-    private fun doStartCoreLoop(service: Service, vpnInterface: ParcelFileDescriptor?) {
+    /** Main-thread registration; Root can receive STOP before preparing the tunnel. */
+    fun registerControlReceiver(service: Service) {
+        if (controlReceiverOwner === service) return
+        check(controlReceiverOwner == null) { "Previous service still owns the receiver" }
         val mFilter = IntentFilter(AppConfig.BROADCAST_ACTION_SERVICE)
         mFilter.addAction(Intent.ACTION_SCREEN_ON)
         mFilter.addAction(Intent.ACTION_SCREEN_OFF)
         mFilter.addAction(Intent.ACTION_USER_PRESENT)
         ContextCompat.registerReceiver(service, mMsgReceive, mFilter, Utils.receiverFlags())
+        controlReceiverOwner = service
+    }
 
+    @Throws(Exception::class)
+    private fun doStartCoreLoop(service: Service, vpnInterface: ParcelFileDescriptor?) {
+        registerControlReceiver(service)
         currentVpnInterface = vpnInterface
         rootRoutingReady = false
         if (service is com.v2ray.ang.service.CoreRootService) rootStopping = false
@@ -260,10 +268,14 @@ object CoreServiceManager {
             if (success) "" else "Root cleanup incomplete")
         NotificationManager.cancelNotification()
 
-        try {
-            service.unregisterReceiver(mMsgReceive)
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to unregister receiver", e)
+        if (controlReceiverOwner === service) {
+            try {
+                service.unregisterReceiver(mMsgReceive)
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to unregister receiver", e)
+            } finally {
+                controlReceiverOwner = null
+            }
         }
 
         return success
@@ -542,6 +554,7 @@ object CoreServiceManager {
 
                 AppConfig.MSG_STATE_STOP -> {
                     LogUtil.i(AppConfig.TAG, "StartCore-Manager: Stop service")
+                    if (isOrderedBroadcast) resultCode = Activity.RESULT_OK
                     serviceControl.stopService()
                 }
 
