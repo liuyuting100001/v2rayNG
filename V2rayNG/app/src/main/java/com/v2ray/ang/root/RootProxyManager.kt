@@ -212,7 +212,10 @@ object RootProxyManager {
             appendLine("ip link set dev $TUN up")
             appendLine("ip route replace default dev $TUN table $TABLE")
             appendLine("ip rule add fwmark $MARK table $TABLE priority $PRIORITY")
-            if (captureDeviceTraffic) appendLine(markedRouteFallback("ip"))
+            if (captureDeviceTraffic) {
+                appendLine(markedRouteFallback("ip"))
+                appendLine("ip route get 1.1.1.1 mark 0x01000000 | grep -q 'dev $TUN' || { echo 'IPv4 marked route verification failed'; exit 1; }")
+            }
             // mark the device's own packets into the tun (Root mode only)
             if (captureDeviceTraffic) {
                 append(buildMangleMarking("iptables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, false))
@@ -237,6 +240,7 @@ object RootProxyManager {
                     appendLine("ip -6 route replace default dev $TUN table $TABLE")
                     appendLine("ip -6 rule add fwmark $MARK table $TABLE priority $PRIORITY")
                     appendLine(markedRouteFallback("ip -6"))
+                    appendLine("ip -6 route get 2001:4860:4860::8888 mark 0x01000000 | grep -q 'dev $TUN' || { echo 'IPv6 marked route verification failed'; exit 1; }")
                     append(buildMangleMarking("ip6tables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, false))
                     append(buildDnsDnat("ip6tables", false))
                 } else {
