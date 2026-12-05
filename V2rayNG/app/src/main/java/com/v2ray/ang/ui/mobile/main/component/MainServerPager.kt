@@ -33,6 +33,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -379,6 +382,7 @@ private fun ServerItemColumn(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ServerListItem(
     row: ServerRowUiModel,
@@ -413,7 +417,7 @@ private fun ServerListItem(
                 Text(row.remarks, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Box {
-                    IconButton(onClick = { menuOpen = true }) {
+                    FilledTonalIconButton(onClick = { menuOpen = true }, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
@@ -446,9 +450,10 @@ private fun ServerListItem(
                             style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                Text(row.typeDescription, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(testResult, style = MaterialTheme.typography.labelMedium,
+                Text(row.typeDescription, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(testResult, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
                     color = when {
                         row.testDelayMillis < 0L -> scheme.error
                         isSelected -> scheme.onPrimaryContainer

@@ -3,9 +3,9 @@
     <string name="local_oled_theme">OLED pure black</string>
     <string name="local_root_blocked_packages">Root firewall: blocked package names (comma-separated; reconnect to apply)</string>
     <string name="local_privacy_guard">Prevent unintended direct access</string>
-    <string name="local_privacy_guard_help">Block unexpected direct egress of captured traffic.</string>
+    <string name="local_privacy_guard_help">Block unexpected direct egress of marked traffic while Root capture is active; not a disconnected kill switch.</string>
     <string name="local_privacy_dns">Encrypted proxy DNS</string>
-    <string name="local_privacy_dns_help">Use DoH for remote lookups; preserve domestic DNS routing.</string>
+    <string name="local_privacy_dns_help">Send core-managed domestic and remote DNS lookups through the proxy using DoH. Direct app traffic keeps its routing policy; CDN selection may change.</string>
     <string name="local_privacy_tracker">Block Samsung trackers</string>
     <string name="local_privacy_tracker_help">Use HaGeZi domain rules.</string>
     <string name="local_privacy_allow">Tracker exceptions</string>

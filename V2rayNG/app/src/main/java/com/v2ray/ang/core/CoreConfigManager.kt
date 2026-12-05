@@ -548,7 +548,10 @@ object CoreConfigManager {
             inbound1.listen = AppConfig.LOOPBACK
         }
         inbound1.port = socksPort
-        inbound1.settings?.udp = MmkvManager.decodeSettingsBool(AppConfig.PREF_SOCKS_ENABLE_UDP, AppConfig.DEFAULT_SOCKS_ENABLE_UDP)
+        inbound1.settings?.udp = ManagedDnsPolicy.socksUdpEnabled(
+            configured = MmkvManager.decodeSettingsBool(AppConfig.PREF_SOCKS_ENABLE_UDP, AppConfig.DEFAULT_SOCKS_ENABLE_UDP),
+            requiredByTunnel = forcedByHev || forcedBySocksRoot,
+        )
         if (socksUsername != null && socksPassword != null) {
             inbound1.settings?.auth = "password"
             inbound1.settings?.accounts = listOf(
@@ -939,30 +942,33 @@ object CoreConfigManager {
         policyGroupBalancerTags: Map<String, String>,
     ) {
         val servers = ArrayList<Any>()
-        // Keep domain-specific and domestic DNS routing intact. Only replace
-        // the remote resolver list when the user requests encrypted proxy DNS.
-        val remoteDns = if (SettingsManager.isRootMode() &&
-            MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)) {
+        // The explicit privacy switch protects all core-managed lookups, including
+        // domestic destinations. Application traffic still obeys its own routing rules.
+        val secureDns = SettingsManager.isRootMode() &&
+            MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)
+        val remoteDns = if (secureDns) {
             listOf("https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query")
         } else SettingsManager.getRemoteDnsServers()
         val domesticDns = SettingsManager.getDomesticDnsServers()
 
         val hosts = buildDnsHostsFromRoutingRules(configContext)
         val validateRegion = MmkvManager.decodeSettingsBool(AppConfig.PREF_DNS_VALIDATE_REGION, true) == true
-        buildDnsFromRoutingRules(
-            configContext = configContext,
-            servers = servers,
-            remoteDns = remoteDns,
-            domesticDns = domesticDns,
-            excludeRegionDomains = validateRegion,
-        )
-        buildDnsValidateRegionFromRoutingRules(
-            configContext = configContext,
-            servers = servers,
-            remoteDns = remoteDns,
-            domesticDns = domesticDns,
-            validateRegion = validateRegion
-        )
+        if (!secureDns) {
+            buildDnsFromRoutingRules(
+                configContext = configContext,
+                servers = servers,
+                remoteDns = remoteDns,
+                domesticDns = domesticDns,
+                excludeRegionDomains = validateRegion,
+            )
+            buildDnsValidateRegionFromRoutingRules(
+                configContext = configContext,
+                servers = servers,
+                remoteDns = remoteDns,
+                domesticDns = domesticDns,
+                validateRegion = validateRegion
+            )
+        }
 
         remoteDns.forEach { servers.add(it) }
 

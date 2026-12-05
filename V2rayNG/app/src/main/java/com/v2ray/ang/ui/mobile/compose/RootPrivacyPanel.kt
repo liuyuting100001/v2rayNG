@@ -89,7 +89,7 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!rootMode) Text(stringResource(R.string.local_privacy_enable_root))
-                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column {
                 SettingsSwitchItem(title = stringResource(R.string.local_privacy_guard),
                     summary = stringResource(R.string.local_privacy_guard_help), checked = guard,
@@ -105,6 +105,10 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
                         MmkvManager.encodeSettings(RootPrivacyPolicy.PREF_SECURE_DNS, it)
                         apply()
                     })
+                }
+                }
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column {
                 SettingsSwitchItem(title = stringResource(R.string.local_privacy_tracker),
                     summary = stringResource(R.string.local_privacy_tracker_help), checked = tracker,
                     enabled = rootMode, onCheckedChange = {

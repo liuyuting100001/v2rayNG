@@ -2,7 +2,7 @@ package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -12,7 +12,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
-import com.v2ray.ang.ui.mobile.compose.SettingsOverviewRow
 import com.v2ray.ang.ui.mobile.main.MainAction
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -49,10 +48,10 @@ fun MainTopBar(
             if (!showSearch) IconButton(onClick = { onSearchToggle(true) }, shapes = IconButtonDefaults.shapes()) {
                 Icon(painterResource(R.drawable.ic_search_24dp), stringResource(R.string.acc_search))
             }
-            IconButton(onClick = { sheet = 1 }, shapes = IconButtonDefaults.shapes()) {
+            FilledIconButton(onClick = { sheet = 1 }, shapes = IconButtonDefaults.shapes()) {
                 Icon(painterResource(R.drawable.ic_add_24dp), stringResource(R.string.acc_add))
             }
-            IconButton(onClick = { sheet = 2 }, shapes = IconButtonDefaults.shapes()) {
+            FilledTonalIconButton(onClick = { sheet = 2 }, shapes = IconButtonDefaults.shapes()) {
                 Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
             }
         }
@@ -62,7 +61,7 @@ fun MainTopBar(
         ModalBottomSheet(
             onDismissRequest = { sheet = 0 },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
+            containerColor = MaterialTheme.colorScheme.surface
         ) {
             Text(stringResource(if (import) R.string.local_menu_add_title else R.string.local_menu_actions_title),
                 style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
@@ -70,24 +69,24 @@ fun MainTopBar(
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (import) {
                     item { MenuSectionTitle(R.string.local_menu_import_section) }
-                    items(ImportMenuAction.entries.take(3)) { item ->
-                        SheetMenuRow(stringResource(item.labelRes)) { sheet = 0; onAction(item.action) }
+                    itemsIndexed(ImportMenuAction.entries.take(3)) { index, item ->
+                        SheetMenuRow(stringResource(item.labelRes), index, 3) { sheet = 0; onAction(item.action) }
                     }
                     item { MenuSectionTitle(R.string.local_menu_manual_section) }
-                    items(ImportMenuAction.entries.drop(3)) { item ->
-                        SheetMenuRow(stringResource(item.labelRes)) { sheet = 0; onAction(item.action) }
+                    itemsIndexed(ImportMenuAction.entries.drop(3)) { index, item ->
+                        SheetMenuRow(stringResource(item.labelRes), index, ImportMenuAction.entries.size - 3) { sheet = 0; onAction(item.action) }
                     }
                 } else {
                     item { MenuSectionTitle(R.string.local_menu_connection_section) }
-                    items(listOf(MainMoreMenuAction.RestartService, MainMoreMenuAction.LocateSelected,
+                    itemsIndexed(listOf(MainMoreMenuAction.RestartService, MainMoreMenuAction.LocateSelected,
                         MainMoreMenuAction.TestAll, MainMoreMenuAction.TestAllRealPing,
-                        MainMoreMenuAction.SortByTestResults, MainMoreMenuAction.UpdateSubscriptions)) { item ->
-                        SheetMenuRow(stringResource(item.labelRes)) { sheet = 0; onMoreMenuAction(item) }
+                        MainMoreMenuAction.SortByTestResults, MainMoreMenuAction.UpdateSubscriptions)) { index, item ->
+                        SheetMenuRow(stringResource(item.labelRes), index, 6) { sheet = 0; onMoreMenuAction(item) }
                     }
                     item { MenuSectionTitle(R.string.local_menu_manage_section) }
-                    items(listOf(MainMoreMenuAction.ExportAll, MainMoreMenuAction.DeleteDuplicate,
-                        MainMoreMenuAction.DeleteInvalid, MainMoreMenuAction.DeleteAll)) { item ->
-                        SheetMenuRow(stringResource(item.labelRes)) { sheet = 0; onMoreMenuAction(item) }
+                    itemsIndexed(listOf(MainMoreMenuAction.ExportAll, MainMoreMenuAction.DeleteDuplicate,
+                        MainMoreMenuAction.DeleteInvalid, MainMoreMenuAction.DeleteAll)) { index, item ->
+                        SheetMenuRow(stringResource(item.labelRes), index, 4, item == MainMoreMenuAction.DeleteAll) { sheet = 0; onMoreMenuAction(item) }
                     }
                 }
             }
@@ -101,11 +100,16 @@ private fun MenuSectionTitle(label: Int) {
         color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SheetMenuRow(label: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Text(label, style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
+private fun SheetMenuRow(label: String, index: Int, count: Int, destructive: Boolean = false, onClick: () -> Unit) {
+    SegmentedListItem(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
+        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium,
+            color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
     }
 }

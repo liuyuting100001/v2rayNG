@@ -14,7 +14,13 @@ try {
         $bar = ([string][char]0x2588 * $filled) + ([string][char]0x2591 * ($width - $filled))
         $elapsed = $overallTimer.Elapsed.ToString('mm\:ss')
         Write-Host ""
-        Write-Host ("  [{0}] {1}/{2} complete | {3} | {4}" -f $bar,$completed,$total,$elapsed,$name) -ForegroundColor Cyan
+        $percent = [int][Math]::Floor(100 * $completed / $total)
+        Write-Host ("  [{0}] {1,3}% | {2}/{3} | {4} | {5}" -f $bar,$percent,$completed,$total,$elapsed,$name) -ForegroundColor Cyan
+        if ($completed -eq $total) {
+            Write-Progress -Id 71 -Activity 'v2rayNG local build' -Completed
+        } else {
+            Write-Progress -Id 71 -Activity 'v2rayNG local build' -Status $name -PercentComplete $percent
+        }
     }
     Show-Stage 0 'Check local SDK and Java'
     function Check-Exit([string]$step) {
@@ -215,6 +221,8 @@ try {
     # Confirmed by the actual Windows task listing for this project.
     # No extra Gradle task-discovery invocation; tests remain mandatory.
     Show-Stage 3 'Gradle compilation, lint and unit tests (live task progress below)'
+    # Clear the host progress region so Gradle owns the live rich console.
+    Write-Progress -Id 71 -Activity 'v2rayNG local build' -Completed
     $buildTimer = [Diagnostics.Stopwatch]::StartNew()
     & .\gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=rich --non-interactive '-PABI_FILTERS=arm64-v8a'
     Check-Exit 'Gradle'
@@ -280,6 +288,7 @@ try {
     throw
 } finally {
     Remove-Item Env:V2NG_SIGN_PASS -ErrorAction SilentlyContinue
+    Write-Progress -Id 71 -Activity 'v2rayNG local build' -Completed
     Stop-Transcript
     Write-Host "Log: $log"
 }

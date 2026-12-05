@@ -44,8 +44,10 @@ internal fun SettingsOverviewRow(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
-        colors = ListItemDefaults.segmentedColors(containerColor = c.surfaceContainerHigh),
-        supportingContent = { Text(summary, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant) },
+        colors = ListItemDefaults.segmentedColors(containerColor = c.surfaceContainerLow),
+        supportingContent = if (summary.isBlank()) null else {
+            { Text(summary, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant) }
+        },
             leadingContent = {
                 Surface(shape = CircleShape, color = iconBackground, modifier = Modifier.size(42.dp)) {
                     Box(contentAlignment = Alignment.Center) {

@@ -19,8 +19,6 @@ import androidx.compose.material3.DrawerState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +31,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
-import com.v2ray.ang.ui.mobile.compose.AppDivider
+import com.v2ray.ang.ui.mobile.compose.SettingsOverviewRow
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 
@@ -72,9 +70,9 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
 
     ModalDrawerSheet(
         drawerState = drawerState,
-        modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth(0.85f),
+        modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(0.92f),
         drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
-        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        drawerContainerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier
@@ -83,8 +81,8 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(72.dp)
-                , color = MaterialTheme.colorScheme.surfaceContainerLow
+                    .height(104.dp)
+                , color = MaterialTheme.colorScheme.surface
             ) {
                 Row(
                     modifier = Modifier
@@ -106,28 +104,54 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
                     )
                     Text(
                         text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
-            drawerItems.forEachIndexed { index, item ->
-                if (index == primaryDrawerItems.size) {
-                    onPrivacyClick?.let { open ->
-                        NavigationDrawerItem(label = { Text(stringResource(R.string.local_privacy_policy_title)) },
-                            selected = false, onClick = open,
-                            icon = { Icon(painterResource(R.drawable.ic_settings_24dp), contentDescription = null) },
-                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding))
-                    }
-                    AppDivider()
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                primaryDrawerItems.forEachIndexed { index, item ->
+                    SettingsOverviewRow(
+                        title = stringResource(item.labelRes),
+                        summary = "",
+                        iconRes = item.iconRes,
+                        first = index == 0,
+                        last = index == primaryDrawerItems.lastIndex,
+                        tone = index,
+                        onClick = { onNavigate(item) },
+                    )
                 }
-                NavigationDrawerItem(
-                    label = { Text(stringResource(item.labelRes)) },
-                    selected = false,
-                    onClick = { onNavigate(item) },
-                    icon = { Icon(painterResource(item.iconRes), contentDescription = null) },
-                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-                )
+            }
+            onPrivacyClick?.let { open ->
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    SettingsOverviewRow(
+                        title = stringResource(R.string.local_privacy_policy_title),
+                        summary = stringResource(R.string.local_privacy_app_overview),
+                        iconRes = R.drawable.ic_per_apps_24dp,
+                        tone = 2,
+                        onClick = open,
+                    )
+                }
+            }
+            val secondaryItems = drawerItems.drop(primaryDrawerItems.size)
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                secondaryItems.forEachIndexed { index, item ->
+                    SettingsOverviewRow(
+                        title = stringResource(item.labelRes),
+                        summary = "",
+                        iconRes = item.iconRes,
+                        first = index == 0,
+                        last = index == secondaryItems.lastIndex,
+                        tone = 1,
+                        onClick = { onNavigate(item) },
+                    )
+                }
             }
         }
     }
