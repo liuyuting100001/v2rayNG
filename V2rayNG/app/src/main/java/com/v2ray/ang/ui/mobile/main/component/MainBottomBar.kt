@@ -1,6 +1,6 @@
 package com.v2ray.ang.ui.mobile.main.component
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -31,7 +31,7 @@ fun MainBottomBar(
 ) {
     val testResult = (status as? MainStatus.ConnectionTest)?.result
     var showDetails by remember { mutableStateOf(false) }
-    val title = if (testResult != null && testResult.delayMillis >= 0) stringResource(R.string.connection_connected)
+    val title = if (testResult != null && testResult.delayMillis >= 0 && isRunning) stringResource(R.string.connection_connected)
         else displayText.lineSequence().firstOrNull().orEmpty()
     val detail = if (testResult != null && testResult.delayMillis >= 0) {
         listOfNotNull(stringResource(R.string.server_test_delay_value, testResult.delayMillis),
@@ -69,7 +69,11 @@ fun MainBottomBar(
                 checked = isRunning,
                 onCheckedChange = { onAction(MainAction.ToggleService) },
                 modifier = Modifier.size(52.dp),
-                shapes = IconButtonDefaults.toggleableShapes(),
+                shapes = IconButtonDefaults.toggleableShapes(
+                    shape = CircleShape,
+                    pressedShape = MaterialTheme.shapes.small,
+                    checkedShape = MaterialTheme.shapes.medium
+                ),
                 colors = IconButtonDefaults.filledIconToggleButtonColors()
             ) {
                 Icon(painterResource(if (isRunning) R.drawable.ic_stop_24dp else R.drawable.ic_play_24dp),
@@ -79,7 +83,7 @@ fun MainBottomBar(
     }
     if (showDetails) AlertDialog(
         onDismissRequest = { showDetails = false },
-        title = { Text(stringResource(R.string.connection_connected)) },
+        title = { Text(stringResource(R.string.local_menu_connection_section)) },
         text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(displayText) } },
         confirmButton = { TextButton(onClick = { showDetails = false; onAction(MainAction.TestCurrentServer) }) {
             Text(stringResource(R.string.local_menu_retest))
