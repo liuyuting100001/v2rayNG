@@ -11,6 +11,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.SubscriptionUpdateMessage
 import com.v2ray.ang.dto.TestServiceMessage
 import com.v2ray.ang.service.CoreTestService
+import com.v2ray.ang.service.CoreRootService
 import com.v2ray.ang.service.SubscriptionUpdateService
 import com.v2ray.ang.util.LogUtil
 import java.io.Serializable
@@ -57,6 +58,15 @@ object MessageHelper {
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to send ordered message to service", e)
             onResult(false)
+        }
+    }
+
+    /** Cancel an Android-owned root start before its dynamic receiver exists. */
+    internal fun stopRootService(ctx: Context) {
+        try {
+            ctx.stopService(Intent(ctx, CoreRootService::class.java))
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "Root stop fallback failed", e)
         }
     }
 
