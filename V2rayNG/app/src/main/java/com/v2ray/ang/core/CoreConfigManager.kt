@@ -712,8 +712,7 @@ object CoreConfigManager {
     private fun configureRootModeDns(context: Context, v2rayConfig: V2rayConfig) {
         if (!SettingsManager.isRootMode()) return
 
-        // Preserve configured upstream DNS; experimental resolver replacement is disabled
-        // until verified on the device. The original root SOCKS DNS fix stays active.
+        // DNS resolver choice is made in configureDns before domain-specific rules are built.
 
         if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_TRACKER_BLOCK, false)) {
             val exceptions = MmkvManager.decodeSettingsString(RootPrivacyPolicy.PREF_TRACKER_ALLOW, "").orEmpty()
@@ -926,7 +925,12 @@ object CoreConfigManager {
         policyGroupBalancerTags: Map<String, String>,
     ) {
         val servers = ArrayList<Any>()
-        val remoteDns = SettingsManager.getRemoteDnsServers()
+        // Keep domain-specific and domestic DNS routing intact. Only replace
+        // the remote resolver list when the user requests encrypted proxy DNS.
+        val remoteDns = if (SettingsManager.isRootMode() &&
+            MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)) {
+            listOf("https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query")
+        } else SettingsManager.getRemoteDnsServers()
         val domesticDns = SettingsManager.getDomesticDnsServers()
 
         val hosts = buildDnsHostsFromRoutingRules(configContext)
