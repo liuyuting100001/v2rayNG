@@ -1,6 +1,13 @@
 package com.v2ray.ang.ui.mobile.compose
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -100,11 +107,23 @@ internal fun RootPrivacyMonitor(onDismiss: () -> Unit) {
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.local_privacy_monitor)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    BackHandler(onBack = onDismiss)
+    Scaffold(
+        topBar = { AppTopBar(title = stringResource(R.string.local_privacy_monitor), onBackClick = onDismiss) },
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { request++ }, enabled = !busy && !autoRefresh) {
+                Text(stringResource(R.string.local_privacy_refresh))
+            }
+        
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.local_privacy_monitor_help), style = MaterialTheme.typography.bodySmall)
                 ListItem(
                     trailingContent = { Switch(checked = autoRefresh, onCheckedChange = { autoRefresh = it }) }
@@ -114,7 +133,7 @@ internal fun RootPrivacyMonitor(onDismiss: () -> Unit) {
                 Text(stringResource(R.string.local_privacy_connections, connections.size), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.local_privacy_apps_connected, groups.size), style = MaterialTheme.typography.bodyMedium)
                 if (groups.isEmpty()) Text(stringResource(R.string.local_privacy_no_connections))
-                LazyColumn(modifier = Modifier.heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(groups, key = { it.key ?: "unknown" }) { group ->
                         val uid = group.key?.toIntOrNull()
                         val unknown = stringResource(R.string.local_privacy_unknown)
@@ -145,15 +164,8 @@ internal fun RootPrivacyMonitor(onDismiss: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
+
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { request++ }, enabled = !busy && !autoRefresh) {
-                Text(stringResource(R.string.local_privacy_refresh))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.local_privacy_close)) }
         }
-    )
+    }
 }
