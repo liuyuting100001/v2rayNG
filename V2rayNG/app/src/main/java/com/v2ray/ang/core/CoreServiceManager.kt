@@ -56,6 +56,7 @@ object CoreServiceManager {
 
     @Volatile
     private var isReloading = false
+    @Volatile private var rootRoutingReady = false
 
     /** Tun descriptor the core was started with, null in the proxy only and root run modes. */
     private var currentVpnInterface: ParcelFileDescriptor? = null
@@ -121,8 +122,9 @@ object CoreServiceManager {
         ContextCompat.registerReceiver(service, mMsgReceive, mFilter, Utils.receiverFlags())
 
         currentVpnInterface = vpnInterface
+        rootRoutingReady = false
         launchCore(service, vpnInterface)
-        startNetworkMonitor(service)
+        if (service !is com.v2ray.ang.service.CoreRootService) startNetworkMonitor(service)
     }
 
     @Throws(Exception::class)
@@ -177,7 +179,7 @@ object CoreServiceManager {
             else -> {}
         }
 
-        if (!isReload) {
+        if (!isReload && service !is com.v2ray.ang.service.CoreRootService) {
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
         }
         NotificationManager.startSpeedNotification()
@@ -189,7 +191,14 @@ object CoreServiceManager {
      * Unregisters broadcast receivers, stops notifications, and shuts down plugins.
      * @return True if the core was stopped successfully, false otherwise.
      */
+    fun rootRoutingInstalled(service: Service) {
+        rootRoutingReady = true
+        startNetworkMonitor(service)
+        MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_SUCCESS, "")
+    }
+
     fun stopCoreLoop(): Boolean {
+        rootRoutingReady = false
         connectionTestScope.coroutineContext.cancelChildren()
         val service = getService() ?: return false
 
@@ -240,6 +249,7 @@ object CoreServiceManager {
             connectivity = connectivity,
             onUnderlyingNetworksChanged = { networks -> serviceControl?.get()?.setUnderlyingNetworks(networks) },
             onHandover = { reloadCore() },
+            observeDefault = service is com.v2ray.ang.service.CoreRootService,
         ).also { it.register() }
     }
 
@@ -479,7 +489,7 @@ object CoreServiceManager {
             val serviceControl = serviceControl?.get() ?: return
             when (intent?.getIntExtra("key", 0)) {
                 AppConfig.MSG_REGISTER_CLIENT -> {
-                    if (isRunning()) {
+                    if (isRunning() && (serviceControl !is com.v2ray.ang.service.CoreRootService || rootRoutingReady)) {
                         MessageHelper.sendMsg2UI(serviceControl.getService(), AppConfig.MSG_STATE_RUNNING, "")
                     } else {
                         MessageHelper.sendMsg2UI(serviceControl.getService(), AppConfig.MSG_STATE_NOT_RUNNING, "")
