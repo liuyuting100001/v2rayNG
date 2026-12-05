@@ -270,6 +270,7 @@ fun MainScreen(
             }
                 MainBottomBar(
                     displayText = displayText,
+                    status = uiState.status,
                     isRunning = isRunning,
                     isDarkTheme = isDarkTheme,
                     onAction = onAction,
