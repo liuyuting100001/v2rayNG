@@ -67,7 +67,6 @@ fun MainScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
-    if (showPrivacy) RootPrivacyPanel { showPrivacy = false }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     val searchQuery = uiState.searchQuery
     var showDelAllConfirm by remember { mutableStateOf(false) }
@@ -145,6 +144,10 @@ fun MainScreen(
         QRCodeDialog(bitmap = shareQRCodeBitmap, onDismiss = { onAction(MainAction.DismissQRCodeDialog) })
     }
 
+    if (showPrivacy) {
+        RootPrivacyPanel { showPrivacy = false }
+        return
+    }
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
