@@ -43,12 +43,23 @@ remove_owned_chain() {
     fw="${'$'}1"; table="${'$'}2"; parent="${'$'}3"; chain="${'$'}4"
     if ! printf "%s\n" "${'$'}snapshot" | grep -Fxq -- "-N ${'$'}chain"; then return 0; fi
     count=${'$'}(printf "%s\n" "${'$'}snapshot" | grep -Fxc -- "-A ${'$'}parent -j ${'$'}chain")
-    while [ "${'$'}count" -gt 0 ]; do
-        "${'$'}fw" -w 2 -t "${'$'}table" -D "${'$'}parent" -j "${'$'}chain" || { cleanup_failed=1; break; }
-        count=${'$'}((count-1))
-    done
-    "${'$'}fw" -w 2 -t "${'$'}table" -F "${'$'}chain" || cleanup_failed=1
-    "${'$'}fw" -w 2 -t "${'$'}table" -X "${'$'}chain" || cleanup_failed=1
+    if command -v "${'$'}{fw}-restore" >/dev/null 2>&1; then
+        {
+            printf '%s\n' "*${'$'}table"
+            while [ "${'$'}count" -gt 0 ]; do
+                printf '%s\n' "-D ${'$'}parent -j ${'$'}chain"
+                count=${'$'}((count-1))
+            done
+            printf '%s\n' "-F ${'$'}chain" "-X ${'$'}chain" COMMIT
+        } | timeout -s TERM -k 1 3 "${'$'}{fw}-restore" --noflush -w 1 || exit 1
+    else
+        while [ "${'$'}count" -gt 0 ]; do
+            "${'$'}fw" -w 2 -t "${'$'}table" -D "${'$'}parent" -j "${'$'}chain" || { cleanup_failed=1; break; }
+            count=${'$'}((count-1))
+        done
+        "${'$'}fw" -w 2 -t "${'$'}table" -F "${'$'}chain" || cleanup_failed=1
+        "${'$'}fw" -w 2 -t "${'$'}table" -X "${'$'}chain" || cleanup_failed=1
+    fi
 }
 """.trimIndent())
         for (fw in listOf("iptables", "ip6tables")) {
