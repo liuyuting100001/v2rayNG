@@ -2,8 +2,8 @@
 <resources>
     <string name="local_oled_theme">OLED 纯黑</string>
     <string name="local_root_blocked_packages">Root 防火墙：禁止联网的应用包名（逗号分隔，重连后生效）</string>
-    <string name="local_privacy_guard">阻止代理流量意外直连</string>
-    <string name="local_privacy_guard_help">保护应代理的应用流量，避免意外直连。保留系统网络基础设施和明确直连的应用。</string>
+    <string name="local_privacy_guard">代理路由故障保护（实验）</string>
+    <string name="local_privacy_guard_help">专用代理路由失效时，阻止已标记的流量回落直连。不是全局断网保护。</string>
     <string name="local_privacy_dns">通过代理使用加密 DNS</string>
     <string name="local_privacy_dns_help">核心对已接管的 DNS 使用 TLS 验证的 DoH。应用自有 DNS 和系统原生 DNS 不一定受其控制。</string>
     <string name="local_privacy_tracker">拦截已知三星追踪域名</string>
