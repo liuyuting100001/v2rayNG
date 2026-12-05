@@ -712,21 +712,8 @@ object CoreConfigManager {
     private fun configureRootModeDns(context: Context, v2rayConfig: V2rayConfig) {
         if (!SettingsManager.isRootMode()) return
 
-        if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)) {
-            // IP-literal, certificate-validated DoH, routed by Xray through TAG_DNS.
-            // Never use +local, localhost, domestic plaintext fallback or FakeDNS here.
-            // This intentionally changes DNS policy, not the user's application routing.
-            requireNotNull(v2rayConfig.dns).apply {
-                // Use TLS hostname endpoints with static bootstrap addresses already known
-                // to the core. Keep the original SOCKS/port-53 interception path.
-                val bootstrap = hosts.orEmpty().toMutableMap()
-                bootstrap["dns.google"] = listOf("8.8.8.8", "8.8.4.4")
-                bootstrap["cloudflare-dns.com"] = listOf("1.1.1.1", "1.0.0.1")
-                hosts = bootstrap
-                servers = arrayListOf<Any>("https://dns.google/dns-query", "https://cloudflare-dns.com/dns-query")
-                serveStale = false
-            }
-        }
+        // Preserve configured upstream DNS; experimental resolver replacement is disabled
+        // until verified on the device. The original root SOCKS DNS fix stays active.
 
         if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_TRACKER_BLOCK, false)) {
             val exceptions = MmkvManager.decodeSettingsString(RootPrivacyPolicy.PREF_TRACKER_ALLOW, "").orEmpty()
