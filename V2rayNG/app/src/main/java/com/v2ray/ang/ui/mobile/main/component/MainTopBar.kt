@@ -1,34 +1,21 @@
 package com.v2ray.ang.ui.mobile.main.component
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
-import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
+import com.v2ray.ang.ui.mobile.compose.SettingsOverviewRow
 import com.v2ray.ang.ui.mobile.main.MainAction
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MainTopBar(
     isLoading: Boolean,
@@ -41,14 +28,7 @@ fun MainTopBar(
     onAction: (MainAction) -> Unit,
     onMoreMenuAction: (MainMoreMenuAction) -> Unit
 ) {
-    var showImportMenu by remember { mutableStateOf(false) }
-    var showMenu by remember { mutableStateOf(false) }
-    val importMenuScrollState = rememberScrollState()
-    val moreMenuScrollState = rememberScrollState()
-    val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val maxMenuHeight = LocalConfiguration.current.screenHeightDp.dp - statusBarHeight - navBarHeight - 20.dp
-
+    var sheet by rememberSaveable { mutableStateOf(0) }
     AppTopBar(
         title = stringResource(R.string.title_server),
         onBackClick = {},
@@ -59,64 +39,73 @@ fun MainTopBar(
         onSearchClose = onSearchClose,
         searchPlaceholder = stringResource(R.string.menu_item_search),
         navigationIcon = {
-            if (showSearch) {
-                IconButton(onClick = onSearchClose) {
-                    Icon(painterResource(R.drawable.ic_arrow_back_24dp), contentDescription = stringResource(R.string.acc_back))
-                }
-            } else {
-                IconButton(onClick = onMenuClick) {
-                    Icon(painterResource(R.drawable.ic_menu_24dp), contentDescription = stringResource(R.string.acc_open_menu))
-                }
+            IconButton(onClick = if (showSearch) onSearchClose else onMenuClick,
+                shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(if (showSearch) R.drawable.ic_arrow_back_24dp else R.drawable.ic_menu_24dp),
+                    stringResource(if (showSearch) R.string.acc_back else R.string.acc_open_menu))
             }
         },
         actions = {
-            if (!showSearch) {
-                IconButton(onClick = { onSearchToggle(true) }) {
-                    Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = stringResource(R.string.acc_search))
-                }
+            if (!showSearch) IconButton(onClick = { onSearchToggle(true) }, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_search_24dp), stringResource(R.string.acc_search))
             }
-            Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
-                IconButton(onClick = { showImportMenu = true }) {
-                    Icon(painterResource(R.drawable.ic_add_24dp), contentDescription = stringResource(R.string.acc_add))
-                }
-                DropdownMenu(
-                    expanded = showImportMenu,
-                    onDismissRequest = { showImportMenu = false },
-                    scrollState = importMenuScrollState,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .heightIn(max = minOf(420.dp, maxMenuHeight))
-                        .widthIn(min = 196.dp, max = 320.dp)
-
-                ) {
-                    ImportMenuContent(
-                        onAction = { action ->
-                            showImportMenu = false
-                            onAction(action)
-                        }
-                    )
-                }
+            IconButton(onClick = { sheet = 1 }, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_add_24dp), stringResource(R.string.acc_add))
             }
-            Box(modifier = Modifier.wrapContentSize(Alignment.TopEnd)) {
-                IconButton(onClick = { showMenu = true }) {
-                    Icon(painterResource(R.drawable.ic_more_vert_24dp), contentDescription = stringResource(R.string.acc_more))
-                }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false },
-                    scrollState = moreMenuScrollState,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .heightIn(max = minOf(420.dp, maxMenuHeight))
-                        .widthIn(min = 196.dp, max = 320.dp)
-
-                ) {
-                    MoreMenuContent { action ->
-                        showMenu = false
-                        onMoreMenuAction(action)
+            IconButton(onClick = { sheet = 2 }, shapes = IconButtonDefaults.shapes()) {
+                Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
+            }
+        }
+    )
+    if (sheet != 0) {
+        val import = sheet == 1
+        ModalBottomSheet(
+            onDismissRequest = { sheet = 0 },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        ) {
+            Text(stringResource(if (import) R.string.local_menu_add_title else R.string.local_menu_actions_title),
+                style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (import) {
+                    item { MenuSectionTitle(R.string.local_menu_import_section) }
+                    items(ImportMenuAction.entries.take(3)) { item ->
+                        SheetMenuRow(stringResource(item.labelRes)) { sheet = 0; onAction(item.action) }
+                    }
+                    item { MenuSectionTitle(R.string.local_menu_manual_section) }
+                    items(ImportMenuAction.entries.drop(3)) { item ->
+                        SheetMenuRow(stringResource(item.labelRes)) { sheet = 0; onAction(item.action) }
+                    }
+                } else {
+                    item { MenuSectionTitle(R.string.local_menu_connection_section) }
+                    items(listOf(MainMoreMenuAction.RestartService, MainMoreMenuAction.LocateSelected,
+                        MainMoreMenuAction.TestAll, MainMoreMenuAction.TestAllRealPing,
+                        MainMoreMenuAction.SortByTestResults, MainMoreMenuAction.UpdateSubscriptions)) { item ->
+                        SheetMenuRow(stringResource(item.labelRes)) { sheet = 0; onMoreMenuAction(item) }
+                    }
+                    item { MenuSectionTitle(R.string.local_menu_manage_section) }
+                    items(listOf(MainMoreMenuAction.ExportAll, MainMoreMenuAction.DeleteDuplicate,
+                        MainMoreMenuAction.DeleteInvalid, MainMoreMenuAction.DeleteAll)) { item ->
+                        SheetMenuRow(stringResource(item.labelRes)) { sheet = 0; onMoreMenuAction(item) }
                     }
                 }
             }
         }
-    )
+    }
+}
+
+@Composable
+private fun MenuSectionTitle(label: Int) {
+    Text(stringResource(label), style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
+}
+
+@Composable
+private fun SheetMenuRow(label: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Text(label, style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
+    }
 }
