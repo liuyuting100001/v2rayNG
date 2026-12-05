@@ -3,15 +3,23 @@ package com.v2ray.ang.ui.mobile.compose
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -57,13 +65,17 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
     fun apply() {
         if (rootMode) PrivacyRestart.request(context)
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.local_privacy_policy_title)) },
-        text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    BackHandler(onBack = onDismiss)
+    Scaffold(
+        topBar = { AppTopBar(title = stringResource(R.string.local_privacy_policy_title), onBackClick = onDismiss) }
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!rootMode) Text(stringResource(R.string.local_privacy_enable_root))
+                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column {
                 SettingsSwitchItem(title = stringResource(R.string.local_privacy_guard),
                     summary = stringResource(R.string.local_privacy_guard_help), checked = guard,
                     enabled = rootMode, onCheckedChange = {
@@ -91,13 +103,20 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
                         MmkvManager.encodeSettings(RootPrivacyPolicy.PREF_TRACKER_ALLOW, it)
                         apply()
                     })
+                }
+                }
+                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column {
                 SettingsMenuItem(title = stringResource(R.string.local_privacy_apps), onClick = { showApps = true })
                 SettingsMenuItem(title = stringResource(R.string.local_privacy_monitor), onClick = { showMonitor = true })
-                Text(stringResource(R.string.local_privacy_apply_help))
+                }
+                }
+                Text(stringResource(R.string.local_privacy_apply_help), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
+                NavigationBarsSpacer()
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.local_privacy_close)) } }
-    )
+        }
+    }
     if (showApps) RootPrivacyAppPicker(blocked, reviewed, { showApps = false }) { newBlocked, newReviewed ->
         reviewed = newReviewed
         blocked = newBlocked
