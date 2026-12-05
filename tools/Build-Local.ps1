@@ -174,6 +174,8 @@ try {
     $gradleErr = Join-Path $env:TEMP 'v2rayNG-Gradle-stderr.txt'
     $gradleArgs = '/d /c gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=plain --stacktrace -PABI_FILTERS=arm64-v8a 2>&1'
     $proc = Start-Process -FilePath $env:ComSpec -ArgumentList $gradleArgs -WorkingDirectory (Get-Location).Path -NoNewWindow -PassThru -RedirectStandardOutput $gradleLog -RedirectStandardError $gradleErr
+    # Retain the native handle so Windows PowerShell 5.1 can retrieve ExitCode.
+    $null = $proc.Handle
     $frames = @('|','/','-','\')
     $frame = 0
     $lastTask = 'Gradle'
@@ -196,6 +198,7 @@ try {
         }
         $proc.WaitForExit()
         $gradleExit = $proc.ExitCode
+        if ($null -eq $gradleExit) { throw 'Gradle exit code unavailable; inspect the complete Gradle log' }
     } finally {
         Write-Progress -Id 72 -Activity 'Gradle: compile / test / package' -Completed
         if (Test-Path $gradleErr) {
@@ -206,7 +209,12 @@ try {
     }
     if ($gradleExit -ne 0) {
         Write-Host '===== GRADLE ERROR =====' -ForegroundColor Red
-        Get-Content -LiteralPath $gradleLog -Tail 100 | ForEach-Object { Write-Host $_ }
+        $errorsFound = @(Select-String -LiteralPath $gradleLog -Pattern '^e: |^FAILURE:|^\* What went wrong:|^Execution failed for task' | Select-Object -First 20)
+        if ($errorsFound.Count -gt 0) {
+            $errorsFound | ForEach-Object { Write-Host $_.Line -ForegroundColor Red }
+        } else {
+            Get-Content -LiteralPath $gradleLog -Tail 40 | ForEach-Object { Write-Host $_ }
+        }
         throw "Gradle failed (exit $gradleExit); see $gradleLog"
     }
     Write-Host ("Gradle build and tests: {0:N1}s" -f $buildTimer.Elapsed.TotalSeconds)
