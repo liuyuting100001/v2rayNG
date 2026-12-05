@@ -131,9 +131,9 @@ object RootProxyManager {
 
     private fun teardown(context: Context, keepPrivacy: Boolean = false, fastCheck: Boolean = false): Boolean {
         val script = buildTeardown(context, keepPrivacy, fastCheck)
-        if (RootShell.runScript(context, "teardown_rules.sh", script).success) return true
+        if (RootShell.runScript(context, "teardown_rules.sh", script, timeoutSeconds = 12).success) return true
         LogUtil.w(AppConfig.TAG, "RootProxyManager: cleanup incomplete; retrying owned rules")
-        return RootShell.runScript(context, "teardown_rules.sh", script).success
+        return RootShell.runScript(context, "teardown_rules.sh", buildTeardown(context, keepPrivacy, fastCheck = true), timeoutSeconds = 12).success
     }
 
     // --------------------------------------------------------------- TUN2SOCKS
@@ -619,6 +619,7 @@ object RootProxyManager {
                 AppConfig.ROOT_DNS_OUT_CHAIN, AppConfig.ROOT_DNS_CHAIN, AppConfig.ROOT_FWD_CHAIN,
                 AppConfig.ROOT_V6_FWD_CHAIN, AppConfig.ROOT_V6_PRE_CHAIN))
             // routing rule + table
+            appendLine("echo 'ROOT_STAGE: cleanup routing'")
             appendLine("i=0; while [ \$i -lt 16 ] && ip rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
             appendLine("i=0; while [ \$i -lt 16 ] && ip -6 rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
             for (family in listOf("ip", "ip -6")) {
@@ -636,12 +637,14 @@ object RootProxyManager {
                 "from 192.168.0.0/16 lookup $TABLE pref 5050", "nop pref 6000"
             )) appendLine("ip rule del $rule 2>/dev/null || true")
             // tun device down + helper process
+            appendLine("echo 'ROOT_STAGE: cleanup HEV'")
             appendLine("ip link set dev $TUN down 2>/dev/null || true")
             append(RootCleanupPolicy.retireHev(TUN, File(runDir, "tun2socks.yml").absolutePath, pidFile))
             // stop the OOM re-pin loop and restore the core process's LMK priority
             appendLine("p=\$(cat '$oomGuardPid' 2>/dev/null); case \"\$p\" in ''|*[!0-9]*) ;; *) if tr '\\000' ' ' < /proc/\$p/cmdline 2>/dev/null | grep -q 'oom_score_adj.*sleep 5'; then kill \"\$p\" 2>/dev/null || true; fi ;; esac")
             appendLine("rm -f '$oomGuardPid'")
             appendLine("echo 0 > /proc/$corePid/oom_score_adj 2>/dev/null || true")
+            appendLine("echo 'ROOT_STAGE: cleanup verification'")
             append(RootCleanupPolicy.verify(TUN, TABLE.toString(), ownedChains))
         }.replace(Regex("\\b(ip6?tables)(?= -[tDFXCI])"), "\$1 -w 2")
     }
