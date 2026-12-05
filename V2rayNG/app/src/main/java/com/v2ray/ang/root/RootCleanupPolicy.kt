@@ -10,18 +10,48 @@ internal object RootCleanupPolicy {
 owns_hev() {
     exe=${'$'}(readlink "/proc/${'$'}1/exe" 2>/dev/null) || return 1
     case "${'$'}exe" in */libhevsockstun.so|*/libhevsockstun.so\ \(deleted\)) ;; *) return 1 ;; esac
-    grep -q "^iff:[[:space:]]*${'$'}{TUN_NAME}${'$'}" /proc/"${'$'}1"/fdinfo/* 2>/dev/null && return 0
-    tr '\000' '\n' < "/proc/${'$'}1/cmdline" 2>/dev/null | grep -Fxq "${'$'}HEV_CFG"
+    # The current config is cheap to verify even with thousands of open sockets.
+    if tr '\000' '\n' 2>/dev/null < "/proc/${'$'}1/cmdline" | grep -Fxq "${'$'}HEV_CFG"; then return 0; fi
+    grep -q "^iff:[[:space:]]*${'$'}{TUN_NAME}${'$'}" /proc/"${'$'}1"/fdinfo/* 2>/dev/null
 }
-for pid in ${'$'}(pidof libhevsockstun.so 2>/dev/null) ${'$'}(cat "${'$'}HEV_PIDFILE" 2>/dev/null); do
+# /proc stat field 22 identifies the process generation. After the final ')' the
+# state is field 3 and starttime is the twentieth remaining field.
+hev_identity() {
+    IFS= read -r hev_stat 2>/dev/null < "/proc/${'$'}1/stat" || return 1
+    set -- ${'$'}{hev_stat##*) }
+    [ "${'$'}#" -ge 20 ] || return 1
+    [ "${'$'}1" != Z ] && [ "${'$'}1" != X ] || return 1
+    hev_start=${'$'}{20}
+}
+same_hev() {
+    hev_identity "${'$'}1" && [ "${'$'}hev_start" = "${'$'}2" ]
+}
+hev_seen=" "
+for pid in ${'$'}(cat "${'$'}HEV_PIDFILE" 2>/dev/null) ${'$'}(pidof libhevsockstun.so 2>/dev/null); do
     case "${'$'}pid" in ""|*[!0-9]*) continue ;; esac
-    owns_hev "${'$'}pid" || continue
+    [ "${'$'}pid" -gt 1 ] || continue
+    case "${'$'}hev_seen" in *" ${'$'}pid "*) continue ;; esac
+    hev_seen="${'$'}hev_seen${'$'}pid "
+    hev_identity "${'$'}pid" || continue
+    generation="${'$'}hev_start"
+    owns_hev "${'$'}pid" && same_hev "${'$'}pid" "${'$'}generation" || continue
     echo "ROOT_CLEANUP: retire HEV ${'$'}pid"
     kill "${'$'}pid" 2>/dev/null || true
-    i=0; while owns_hev "${'$'}pid" && [ "${'$'}i" -lt 10 ]; do sleep 0.1; i=${'$'}((i+1)); done
-    if owns_hev "${'$'}pid"; then kill -9 "${'$'}pid" 2>/dev/null || true; fi
-    i=0; while owns_hev "${'$'}pid" && [ "${'$'}i" -lt 10 ]; do sleep 0.1; i=${'$'}((i+1)); done
-    if owns_hev "${'$'}pid"; then cleanup_failed=1; fi
+    i=0
+    while same_hev "${'$'}pid" "${'$'}generation" && [ "${'$'}i" -lt 10 ]; do
+        sleep 0.02; i=${'$'}((i+1))
+    done
+    if same_hev "${'$'}pid" "${'$'}generation"; then
+        kill -9 "${'$'}pid" 2>/dev/null || true
+    fi
+    i=0
+    while same_hev "${'$'}pid" "${'$'}generation" && [ "${'$'}i" -lt 20 ]; do
+        sleep 0.025; i=${'$'}((i+1))
+    done
+    if same_hev "${'$'}pid" "${'$'}generation"; then
+        echo "ROOT_CLEANUP: HEV did not exit"
+        cleanup_failed=1
+    fi
 done
 if [ "${'$'}cleanup_failed" -eq 0 ]; then rm -f "${'$'}HEV_PIDFILE"; fi
 """.trimIndent())
