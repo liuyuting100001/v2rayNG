@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -92,11 +94,12 @@ private fun SettingsItemRow(
     ListItem(
         modifier = modifier.fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         headlineContent = {
-            Text(title, color = titleColor)
+            Text(title, color = titleColor, style = MaterialTheme.typography.bodyLarge)
         },
         supportingContent = description?.takeIf { it.isNotEmpty() }?.let { summary ->
-            { Text(summary, color = descriptionColor) }
+            { Text(summary, color = descriptionColor, style = MaterialTheme.typography.bodyMedium) }
         },
         leadingContent = icon?.let { painter ->
             { Icon(painter = painter, contentDescription = null, tint = titleColor) }
@@ -238,11 +241,7 @@ fun SettingsSwitchItem(
             Switch(
                 checked = checked,
                 onCheckedChange = if (enabled) onCheckedChange else null,
-                modifier = Modifier.scale(0.8f).then(LocalEditorFocus.current?.target() ?: Modifier),
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
-                    checkedTrackColor = MaterialTheme.colorScheme.secondary
-                ),
+                modifier = Modifier.then(LocalEditorFocus.current?.target() ?: Modifier),
                 enabled = enabled
             )
         }
