@@ -65,4 +65,10 @@
     <string name="local_privacy_app_overview">应用联网权限、追踪 SDK 与权限管理</string>
     <string name="local_privacy_monitor_overview">当前连接与路由诊断</string>
     <string name="local_privacy_copy_diagnostics">复制诊断详情</string>
+    <string name="local_menu_add_title">添加配置</string>
+    <string name="local_menu_actions_title">操作</string>
+    <string name="local_menu_import_section">导入</string>
+    <string name="local_menu_manual_section">手动添加</string>
+    <string name="local_menu_connection_section">连接与测试</string>
+    <string name="local_menu_manage_section">管理配置</string>
 </resources>
