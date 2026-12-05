@@ -142,7 +142,9 @@ verify_saved_tables() {
     # Avoid reading a different xtables backend from the one used to install rules.
     fw_path=${'$'}(command -v "${'$'}1") || return 2
     save_path=${'$'}(command -v "${'$'}save_cmd") || return 2
-    [ "${'$'}(readlink -f "${'$'}fw_path")" = "${'$'}(readlink -f "${'$'}save_path")" ] || return 2
+    fw_real=${'$'}(readlink -f "${'$'}fw_path") || return 2
+    save_real=${'$'}(readlink -f "${'$'}save_path") || return 2
+    [ -n "${'$'}fw_real" ] && [ "${'$'}fw_real" = "${'$'}save_real" ] || return 2
     saved=${'$'}(timeout -s TERM -k 1 3 "${'$'}save_cmd" 2>/dev/null) || return 2
     # A missing or incomplete table is not evidence of a clean firewall.
     printf '%s\n' "${'$'}saved" | awk '
@@ -150,8 +152,8 @@ verify_saved_tables() {
         /^COMMIT$/ { if (table == "") bad=1; else seen[table]++; table=""; next }
         END { if (bad || table != "" || seen["mangle"] != 1 || seen["filter"] != 1 || seen["nat"] != 1) exit 1 }
     ' || return 2
-    if printf '%s\n' "${'$'}saved" | grep -Eq -- "^:(${'$'}{OWNED_CHAINS})( |${'$'})|^-A (${'$'}{OWNED_CHAINS})( |${'$'})|-(j|g) (${'$'}{OWNED_CHAINS})( |${'$'})|-o ${'$'}{TUN_NAME} .* -j TCPMSS"; then return 1; fi
-    return 0
+    printf '%s\n' "${'$'}saved" | grep -Eq -- "^:(${'$'}{OWNED_CHAINS})( |${'$'})|^-A (${'$'}{OWNED_CHAINS})( |${'$'})|-(j|g) (${'$'}{OWNED_CHAINS})( |${'$'})|-o ${'$'}{TUN_NAME} .* -j TCPMSS"
+    case "${'$'}?" in 0) return 1 ;; 1) return 0 ;; *) return 2 ;; esac
 }
 check_clean() {
     clean=0
