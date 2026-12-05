@@ -20,7 +20,7 @@ object RootShell {
     }
 
     /** Write [script] to `<filesDir>/root/<name>` and run it as root. */
-    fun runScript(context: Context, name: String, script: String): Result {
+    fun runScript(context: Context, name: String, script: String, timeoutSeconds: Long = 25): Result {
         val dir = File(context.filesDir, AppConfig.ROOT_RUNTIME_DIR).apply { mkdirs() }
         val file = File(dir, name).apply {
             writeText(script)
@@ -33,8 +33,14 @@ object RootShell {
         // Android toybox timeout owns the root shell, so killing the su client cannot leave
         // a timed-out setup shell installing rules after rollback has already started.
         val started = SystemClock.elapsedRealtime()
-        val result = exec("timeout -s TERM -k 2 25 sh '$safePath'")
-        recordTiming(context, name, SystemClock.elapsedRealtime() - started, result.code)
+        val result = exec("timeout -s TERM -k 2 $timeoutSeconds sh '$safePath'", timeoutSeconds + 5)
+        val elapsed = SystemClock.elapsedRealtime() - started
+        recordTiming(context, name, elapsed, result.code)
+        if (!result.success) {
+            val stage = result.output.lineSequence().lastOrNull { it.startsWith("ROOT_STAGE: ") }
+                ?.removePrefix("ROOT_STAGE: ")?.takeIf { it.matches(Regex("[A-Za-z0-9 _-]{1,80}")) }
+            if (stage != null) recordTiming(context, "$name:${stage.replace(' ', '_')}", elapsed, result.code)
+        }
         return result
     }
 
