@@ -27,6 +27,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -140,8 +142,9 @@ internal fun RootPrivacyAppPicker(
                     LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(visible, key = { it.packageName }) { item ->
                             val checked = item.packageName in selected
-                            Card(modifier = Modifier.fillMaxWidth()) {
+                            Card(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large) {
                                 ListItem(
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                     supportingContent = {
                                         Column {
                                             Text(item.packageName, style = MaterialTheme.typography.bodySmall)
@@ -182,6 +185,8 @@ internal fun RootPrivacyAppPicker(
     }
     pending?.let { item ->
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             onDismissRequest = { pending = null },
             title = { Text(stringResource(R.string.local_privacy_review_system)) },
             text = { Text(stringResource(R.string.local_privacy_review_help, item.name, item.packageName)) },
@@ -216,6 +221,8 @@ private fun RootPrivacyAuditDialog(name: String, pkg: String, onDismiss: () -> U
         }
     }
     AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         onDismissRequest = onDismiss,
         title = { Text(name) },
         text = {
@@ -236,8 +243,9 @@ private fun RootPrivacyAuditDialog(name: String, pkg: String, onDismiss: () -> U
                         items(scan.trackers) { Text(it, modifier = Modifier.padding(vertical = 4.dp)) }
                         item { Text(stringResource(R.string.local_privacy_audit_permissions), style = MaterialTheme.typography.titleSmall) }
                         items(scan.permissions, key = { it.name }) { permission ->
-                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), shape = MaterialTheme.shapes.large) {
                                 ListItem(
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                     supportingContent = {
                                         Column {
                                             Text(permission.name, style = MaterialTheme.typography.bodySmall)
@@ -265,6 +273,8 @@ private fun RootPrivacyAuditDialog(name: String, pkg: String, onDismiss: () -> U
     )
     pendingPermission?.let { permission ->
         AlertDialog(
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             onDismissRequest = { pendingPermission = null },
             title = { Text(stringResource(R.string.local_privacy_permission_change)) },
             text = { Text(stringResource(R.string.local_privacy_permission_confirm, permission.label, name)) },
