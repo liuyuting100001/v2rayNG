@@ -5,6 +5,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import com.v2ray.ang.ui.mobile.main.MainStatus
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -21,8 +26,17 @@ fun MainBottomBar(
     isRunning: Boolean,
     isDarkTheme: Boolean,
     onAction: (MainAction) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    status: MainStatus? = null
 ) {
+    val testResult = (status as? MainStatus.ConnectionTest)?.result
+    var showDetails by remember { mutableStateOf(false) }
+    val title = if (testResult != null && testResult.delayMillis >= 0) stringResource(R.string.connection_connected)
+        else displayText.lineSequence().firstOrNull().orEmpty()
+    val detail = if (testResult != null && testResult.delayMillis >= 0) {
+        listOfNotNull(stringResource(R.string.server_test_delay_value, testResult.delayMillis),
+            testResult.country?.takeIf { it.isNotBlank() }).joinToString(" · ")
+    } else displayText.lineSequence().drop(1).firstOrNull().orEmpty()
     Surface(
         modifier = modifier.widthIn(max = 560.dp).fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
@@ -37,15 +51,15 @@ fun MainBottomBar(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
-                onClick = { onAction(MainAction.TestCurrentServer) },
+                onClick = { if (testResult != null) showDetails = true else onAction(MainAction.TestCurrentServer) },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.Center) {
-                    Text(displayText.lineSequence().firstOrNull().orEmpty(), style = MaterialTheme.typography.titleMedium,
+                    Text(title, style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    displayText.lineSequence().drop(1).firstOrNull()?.let { detail ->
+                    if (detail.isNotEmpty()) {
                         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -63,4 +77,14 @@ fun MainBottomBar(
             }
         }
     }
+    if (showDetails) AlertDialog(
+        onDismissRequest = { showDetails = false },
+        title = { Text(stringResource(R.string.connection_connected)) },
+        text = { androidx.compose.foundation.text.selection.SelectionContainer { Text(displayText) } },
+        confirmButton = { TextButton(onClick = { showDetails = false; onAction(MainAction.TestCurrentServer) }) {
+            Text(stringResource(R.string.local_menu_retest))
+        } },
+        dismissButton = { TextButton(onClick = { showDetails = false }) { Text(stringResource(R.string.action_close)) } }
+    )
+
 }
