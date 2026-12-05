@@ -4,6 +4,13 @@ import android.content.pm.ApplicationInfo
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -89,11 +96,25 @@ internal fun RootPrivacyAppPicker(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.local_privacy_apps)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    BackHandler(onBack = onDismiss)
+    Scaffold(
+        topBar = { AppTopBar(title = stringResource(R.string.local_privacy_apps), onBackClick = onDismiss) },
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = {
+                val available = apps.orEmpty().filter { it.canBlock }.map { it.packageName }.toSet()
+                val valid = selected.intersect(available)
+                onSave(valid.sorted().joinToString(","), reviewedSelection.intersect(valid).sorted().joinToString(","))
+            }, enabled = apps != null && error == null) { Text(stringResource(R.string.local_privacy_save)) }
+        
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.local_privacy_apps_help), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = search, onValueChange = { search = it },
@@ -116,7 +137,7 @@ internal fun RootPrivacyAppPicker(
                         (!systemOnly || it.system) && (it.name.contains(search, true) || it.packageName.contains(search, true) ||
                             it.uid.toString().contains(search))
                     }
-                    LazyColumn(modifier = Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(visible, key = { it.packageName }) { item ->
                             val checked = item.packageName in selected
                             Card(modifier = Modifier.fillMaxWidth()) {
@@ -151,19 +172,10 @@ internal fun RootPrivacyAppPicker(
                         }
                     }
                 }
+
             }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val available = apps.orEmpty().filter { it.canBlock }.map { it.packageName }.toSet()
-                val valid = selected.intersect(available)
-                onSave(valid.sorted().joinToString(","), reviewedSelection.intersect(valid).sorted().joinToString(","))
-            }, enabled = apps != null && error == null) { Text(stringResource(R.string.local_privacy_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
         }
-    )
+    }
 
     auditTarget?.let { item ->
         RootPrivacyAuditDialog(item.name, item.packageName) { auditTarget = null }
