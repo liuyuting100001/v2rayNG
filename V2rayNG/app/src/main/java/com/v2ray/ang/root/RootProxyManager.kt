@@ -227,13 +227,13 @@ object RootProxyManager {
             // mark the device's own packets into the tun (Root mode only)
             if (captureDeviceTraffic) {
                 appendLine("echo 'ROOT_STAGE: IPv4 capture and DNS'")
-                append(buildMangleMarking("iptables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, false))
+                append(batchOwnedChain(buildMangleMarking("iptables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, false), "iptables", "mangle", CHAIN))
                 // DNS DNAT: rewrite DNS queries destined for LAN/private resolvers to a
                 // public IP so the core's routing engine can resolve them via the configured
                 // remote DNS (dns-out) instead of falling through to a geoip:private → direct
                 // rule that sends the query back to the LAN resolver (ISP DNS poisoning /
                 // CDN mis-resolution). Mirrors the tethered-client DNAT in buildLanShareSetup.
-                append(buildDnsDnat("iptables", false))
+                append(batchOwnedChain(buildDnsDnat("iptables", false), "iptables", "nat", AppConfig.ROOT_DNS_OUT_CHAIN))
             }
             // optionally route hotspot / USB-tethered clients through the tun too
             if (lanShare) {
@@ -251,12 +251,12 @@ object RootProxyManager {
                     appendLine("ip -6 rule add fwmark $MARK table $TABLE priority $PRIORITY")
                     appendLine(markedRouteFallback("ip -6"))
                     appendLine("ip -6 route get 2001:4860:4860::8888 mark 0x01000000 | grep -q 'dev $TUN' || { echo 'IPv6 marked route verification failed'; exit 1; }")
-                    append(buildMangleMarking("ip6tables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, false))
+                    append(batchOwnedChain(buildMangleMarking("ip6tables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, false), "ip6tables", "mangle", CHAIN))
                     append(buildDnsDnat("ip6tables", false))
                 } else {
                     // v6 disabled: blackhole native v6 egress for the captured apps so they
                     // fall back to v4-through-proxy, matching what a v4-only VpnService does.
-                    append(buildV6Blackhole(appUid, perAppEnabled, bypassApps, selectedUids, carrierInterfaces))
+                    append(batchOwnedChain(buildV6Blackhole(appUid, perAppEnabled, bypassApps, selectedUids, carrierInterfaces), "ip6tables", "filter", AppConfig.ROOT_V6_CHAIN))
                 }
                 if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) {
                     appendLine("echo 'ROOT_STAGE: final egress guard'")
@@ -648,3 +648,29 @@ object RootProxyManager {
 }
 
 internal fun String.toSingleQuotedYamlScalar(): String = "'${replace("'", "''")}'"
+
+// Only transform known generated commands, after verified cleanup. No system table flush.
+internal fun batchOwnedChain(legacy: String, cmd: String, table: String, chain: String): String {
+    val prefix = "$cmd -t $table "
+    val lines = legacy.lineSequence().filter { it.isNotBlank() }.toList()
+    val hook = "-A OUTPUT -j $chain"
+    val rules = lines.filter { it.startsWith("${prefix}-A $chain ") }.map { it.removePrefix(prefix) }
+    val allowed = setOf("${prefix}-N $chain 2>/dev/null || true", "${prefix}-F $chain",
+        "${prefix}-D OUTPUT -j $chain 2>/dev/null || true", "$prefix$hook")
+    if (rules.isEmpty() || "$prefix$hook" !in lines ||
+        lines.any { it !in allowed && !it.startsWith("${prefix}-A $chain ") }) return legacy
+    return buildString {
+        appendLine("if command -v ${cmd}-restore >/dev/null 2>&1; then")
+        appendLine("timeout -s TERM -k 1 3 ${cmd}-restore --noflush -w 1 <<'V2NG_BATCH'")
+        appendLine("*$table")
+        appendLine(":$chain - [0:0]")
+        appendLine("-F $chain")
+        rules.forEach { appendLine(it) }
+        appendLine(hook)
+        appendLine("COMMIT")
+        appendLine("V2NG_BATCH")
+        appendLine("else")
+        append(legacy)
+        appendLine("fi")
+    }
+}
