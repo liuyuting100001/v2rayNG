@@ -44,6 +44,8 @@ class CoreRootService : Service(), ServiceControl {
     private var cleaned = false
     private var destroyed = false
     private var restartRequested = false
+    private var cleanupPending = false
+    private val sessionScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
 
     override fun onCreate() {
         super.onCreate()
@@ -53,19 +55,25 @@ class CoreRootService : Service(), ServiceControl {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
+        if (cleanupPending && shutdownJob?.isActive != true) {
+            requestStop(true)
+            return START_NOT_STICKY
+        }
         if (shutdownJob?.isActive != true && setupJob?.isActive != true &&
             (cleanupBarrier?.isActive == true || !CoreServiceManager.isRunning())) {
             startSession()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startSession() {
         cleaned = false
-        setupJob = CoroutineScope(Dispatchers.Main).launch {
+        if (cleanupBarrier?.isActive != true) CoreServiceManager.registerControlReceiver(this)
+        setupJob = sessionScope.launch {
             cleanupBarrier?.join()
             if (destroyed) return@launch
             NotificationManager.ensureForeground()
+            CoreServiceManager.registerControlReceiver(this@CoreRootService)
             val started = SystemClock.elapsedRealtime()
             val armed = withContext(Dispatchers.IO) { RootProxyManager.prepareStart(this@CoreRootService) }
             if (!armed) {
@@ -99,22 +107,27 @@ class CoreRootService : Service(), ServiceControl {
     /** Runs on Main; cancellation can join setup without blocking its Main continuations. */
     private fun requestStop(restart: Boolean) {
         restartRequested = restart && !destroyed
-        if (shutdownJob?.isActive == true) return
+        if (shutdownJob?.isActive == true || cleaned) return
+        val stopStarted = SystemClock.elapsedRealtime()
         CoreServiceManager.beginRootStop()
-        shutdownJob = CoroutineScope(Dispatchers.Main).launch {
+        shutdownJob = sessionScope.launch {
             setupJob?.cancelAndJoin()
             setupJob = null
-            val stopStarted = SystemClock.elapsedRealtime()
+            withContext(Dispatchers.IO) {
+                RootShell.recordTiming(this@CoreRootService, "root-stop-wait-setup", SystemClock.elapsedRealtime() - stopStarted, 0)
+            }
             val routingRemoved = withContext(Dispatchers.IO) { RootProxyManager.stop(this@CoreRootService) }
             val stopped = CoreServiceManager.stopRootCoreLoop(this@CoreRootService, routingRemoved)
             cleaned = stopped
+            cleanupPending = !stopped
             withContext(Dispatchers.IO) {
                 RootShell.recordTiming(this@CoreRootService, "root-stop-total", SystemClock.elapsedRealtime() - stopStarted, if (stopped) 0 else 1)
             }
             if (destroyed) return@launch
             if (!stopped) {
-                LogUtil.e(AppConfig.TAG, "StartCore-Root: cleanup incomplete")
-                stopSelf()
+                LogUtil.e(AppConfig.TAG, "StartCore-Root: cleanup incomplete; keep control available for retry")
+                restartRequested = false
+                NotificationManager.ensureForeground()
                 return@launch
             }
             if (restartRequested && SettingsManager.isRootMode()) {
@@ -134,6 +147,9 @@ class CoreRootService : Service(), ServiceControl {
         if (!cleaned) {
             if (shutdownJob?.isActive != true) requestStop(false)
             cleanupBarrier = shutdownJob
+            shutdownJob?.invokeOnCompletion { sessionScope.coroutineContext[Job]?.cancel() }
+        } else {
+            sessionScope.coroutineContext[Job]?.cancel()
         }
         super.onDestroy()
     }
@@ -145,11 +161,11 @@ class CoreRootService : Service(), ServiceControl {
     }
 
     override fun stopService() {
-        CoroutineScope(Dispatchers.Main).launch { requestStop(false) }
+        sessionScope.launch { requestStop(false) }
     }
 
     fun restartSession() {
-        CoroutineScope(Dispatchers.Main).launch { requestStop(true) }
+        sessionScope.launch { requestStop(true) }
     }
 
     override fun vpnProtect(socket: Int): Boolean = true
