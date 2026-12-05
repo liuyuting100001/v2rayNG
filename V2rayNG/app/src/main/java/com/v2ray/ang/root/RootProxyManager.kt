@@ -48,8 +48,8 @@ object RootProxyManager {
         "::1/128", "fe80::/10", "fc00::/7", "ff00::/8"
     )
 
-    fun privacyGuardRequested(): Boolean =
-        MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)
+    // Retired after repeated connectivity regressions; no stored preference can arm it.
+    fun privacyGuardRequested(): Boolean = false
 
     /** Remove the obsolete broad OUTPUT guard before startup, including after an upgrade.
      * The replacement protects only traffic already marked for the dedicated routing table.
@@ -156,7 +156,6 @@ object RootProxyManager {
         }
 
         val carrierInterfaces = if (captureDeviceTraffic) RootPrivacyPolicy.carrierInterfaces(context) else emptyList()
-        val egressGuard = captureDeviceTraffic && privacyGuardRequested()
 
         val blockedUids = if (captureDeviceTraffic) {
             try {
@@ -202,8 +201,7 @@ object RootProxyManager {
             // address + default route in a dedicated table
             appendLine("ip addr add ${AppConfig.ROOT_TUN_ADDR_V4} dev $TUN 2>/dev/null || true")
             appendLine("ip link set dev $TUN up")
-            appendLine("ip route replace default dev $TUN table $TABLE metric 10")
-            if (egressGuard) appendLine("ip route replace unreachable default table $TABLE metric 32767 || echo 'IPv4 route fallback unavailable'")
+            appendLine("ip route replace default dev $TUN table $TABLE")
             appendLine("ip rule add fwmark $MARK table $TABLE priority $PRIORITY")
             // mark the device's own packets into the tun (Root mode only)
             if (captureDeviceTraffic) {
@@ -226,8 +224,7 @@ object RootProxyManager {
                     // route the device's v6 into the tun, same as v4
                     appendLine("ip -6 addr add ${AppConfig.ROOT_TUN_ADDR_V6} dev $TUN 2>/dev/null || true")
                     val optional = " 2>/dev/null || true"
-                    appendLine("ip -6 route replace default dev $TUN table $TABLE metric 10$optional")
-                    if (egressGuard) appendLine("ip -6 route replace unreachable default table $TABLE metric 32767 || echo 'IPv6 route fallback unavailable'")
+                    appendLine("ip -6 route replace default dev $TUN table $TABLE$optional")
                     appendLine("ip -6 rule add fwmark $MARK table $TABLE priority $PRIORITY$optional")
                     append(buildMangleMarking("ip6tables", appUid, perAppEnabled, bypassApps, selectedUids, lanShare, carrierInterfaces, false))
                     append(buildDnsDnat("ip6tables", false))
