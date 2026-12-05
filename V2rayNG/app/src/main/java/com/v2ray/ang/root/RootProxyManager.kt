@@ -260,7 +260,11 @@ object RootProxyManager {
                 }
                 if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) {
                     appendLine("echo 'ROOT_STAGE: final egress guard'")
-                    append(RootPrivacyPolicy.markedEgressGuard(MARK, ipv6))
+                    for (family in if (ipv6) listOf("iptables", "ip6tables") else listOf("iptables")) {
+                        val rules = RootPrivacyPolicy.markedEgressGuard(MARK, ipv6).lineSequence()
+                            .filter { it.startsWith("$family ") }.joinToString("\n", postfix = "\n")
+                        append(batchOwnedChain(rules, family, "mangle", "V2NG_EGRESS_OUT", "POSTROUTING", true))
+                    }
                 }
                 appendLine("echo 'ROOT_STAGE: verify capture'")
                 appendLine("kill -0 \$T2S_PID")
@@ -653,13 +657,14 @@ object RootProxyManager {
 internal fun String.toSingleQuotedYamlScalar(): String = "'${replace("'", "''")}'"
 
 // Only transform known generated commands, after verified cleanup. No system table flush.
-internal fun batchOwnedChain(legacy: String, cmd: String, table: String, chain: String): String {
+internal fun batchOwnedChain(legacy: String, cmd: String, table: String, chain: String,
+                             parent: String = "OUTPUT", first: Boolean = false): String {
     val prefix = "$cmd -t $table "
     val lines = legacy.lineSequence().filter { it.isNotBlank() }.toList()
-    val hook = "-A OUTPUT -j $chain"
+    val hook = if (first) "-I $parent 1 -j $chain" else "-A $parent -j $chain"
     val rules = lines.filter { it.startsWith("${prefix}-A $chain ") }.map { it.removePrefix(prefix) }
     val allowed = setOf("${prefix}-N $chain 2>/dev/null || true", "${prefix}-F $chain",
-        "${prefix}-D OUTPUT -j $chain 2>/dev/null || true", "$prefix$hook")
+        "${prefix}-D $parent -j $chain 2>/dev/null || true", "$prefix$hook", "${prefix}-C $parent -j $chain")
     if (rules.isEmpty() || "$prefix$hook" !in lines ||
         lines.any { it !in allowed && !it.startsWith("${prefix}-A $chain ") }) return legacy
     return buildString {
@@ -675,5 +680,6 @@ internal fun batchOwnedChain(legacy: String, cmd: String, table: String, chain: 
         appendLine("else")
         append(legacy)
         appendLine("fi")
+        if (first) appendLine("$cmd -w 1 -t $table -C $parent -j $chain")
     }
 }
