@@ -65,4 +65,10 @@
     <string name="local_privacy_app_overview">App network access, trackers and permissions</string>
     <string name="local_privacy_monitor_overview">Current connections and routing diagnostics</string>
     <string name="local_privacy_copy_diagnostics">Copy diagnostic details</string>
+    <string name="local_menu_add_title">Add configuration</string>
+    <string name="local_menu_actions_title">Actions</string>
+    <string name="local_menu_import_section">Import</string>
+    <string name="local_menu_manual_section">Create manually</string>
+    <string name="local_menu_connection_section">Connection and tests</string>
+    <string name="local_menu_manage_section">Manage configurations</string>
 </resources>
