@@ -82,11 +82,10 @@ class RootProxyManagerTest {
 
 
     @Test
-    fun `root compatibility mode disables jumbo TSO and fast open`() {
-        val config = RootProxyManager.buildHevConfig(null, null, 10808, true, 1500, false, rootCapture = true)
-        assertTrue(config.contains("jumbo: false"))
-        assertTrue(config.contains("tso: false"))
-        assertTrue(config.contains("tcp-fastopen: false"))
+    fun `local root keeps upstream TCP fast open`() {
+        val config = RootProxyManager.buildHevConfig(null, null, 10808, true, 1500, false)
+        assertTrue(config.contains("tcp-fastopen: true"))
+        assertFalse(config.contains("offload:"))
     }
 
     @Test
