@@ -13,6 +13,11 @@ internal object ManagedDnsPolicy {
     fun encryptedResolvers(): List<String> =
         listOf("https://8.8.8.8/dns-query", "https://1.1.1.1/dns-query")
 
+    // Local encrypted resolver for explicitly CN-direct DNS only. Pin its IPv4
+    // hosts in the generated config and use a dedicated direct DNS routing tag.
+    fun domesticEncryptedResolvers(): List<String> =
+        listOf("https://dns.alidns.com/dns-query")
+
     fun proxyTargetStrategy(ipv4Only: Boolean): String? =
         if (ipv4Only) "ForceIPv4" else null
 

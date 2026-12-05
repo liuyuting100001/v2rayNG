@@ -5,7 +5,7 @@
     <string name="local_privacy_guard">Prevent unintended direct access</string>
     <string name="local_privacy_guard_help">Block unexpected direct egress of marked traffic while Root capture is active; not a disconnected kill switch.</string>
     <string name="local_privacy_dns">Encrypted proxy DNS</string>
-    <string name="local_privacy_dns_help">Send core-managed domestic and remote DNS lookups through the proxy using DoH. Direct app traffic keeps its routing policy; CDN selection may change.</string>
+    <string name="local_privacy_dns_help">Encrypt core-managed DNS with DoH. CN-direct rules can use a nearby encrypted resolver directly; other queries use the proxy. The direct resolver can see its queries.</string>
     <string name="local_privacy_tracker">Block Samsung trackers</string>
     <string name="local_privacy_tracker_help">Use HaGeZi domain rules.</string>
     <string name="local_privacy_allow">Tracker exceptions</string>

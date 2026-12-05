@@ -5,7 +5,7 @@
     <string name="local_privacy_guard">防止意外直连</string>
     <string name="local_privacy_guard_help">Root 接管期间拦截已标记流量的异常直连；断开连接后不生效。</string>
     <string name="local_privacy_dns">代理加密 DNS</string>
-    <string name="local_privacy_dns_help">内置 DNS 的国内和海外查询均通过代理使用 DoH。应用分流策略保持不变，但 CDN 节点选择可能变化。</string>
+    <string name="local_privacy_dns_help">使用 DoH 加密内置 DNS。中国直连规则可使用就近的加密解析服务，其余查询通过代理。直连解析服务能够看到自身收到的查询。</string>
     <string name="local_privacy_tracker">拦截三星追踪</string>
     <string name="local_privacy_tracker_help">使用 HaGeZi 域名规则。</string>
     <string name="local_privacy_allow">追踪例外名单</string>

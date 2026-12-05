@@ -4,6 +4,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
+import android.os.SystemClock
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.contracts.ServiceControl
 import com.v2ray.ang.core.CoreServiceManager
@@ -13,6 +14,7 @@ import com.v2ray.ang.handler.NotificationManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.root.RootProxyManager
+import com.v2ray.ang.root.RootShell
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,17 +66,23 @@ class CoreRootService : Service(), ServiceControl {
             cleanupBarrier?.join()
             if (destroyed) return@launch
             NotificationManager.ensureForeground()
-            val armed = withContext(Dispatchers.IO) { RootProxyManager.armPrivacyGuard(this@CoreRootService) }
+            val started = SystemClock.elapsedRealtime()
+            val armed = withContext(Dispatchers.IO) { RootProxyManager.prepareStart(this@CoreRootService) }
             if (!armed) {
                 MessageHelper.sendMsg2UI(this@CoreRootService, AppConfig.MSG_STATE_START_FAILURE, "Root routing preparation failed")
                 stopService()
                 return@launch
             }
-            if (!CoreServiceManager.startCoreLoop(null)) {
+            val coreStartedAt = SystemClock.elapsedRealtime()
+            val coreStarted = CoreServiceManager.startCoreLoop(null)
+            withContext(Dispatchers.IO) {
+                RootShell.recordTiming(this@CoreRootService, "core-start", SystemClock.elapsedRealtime() - coreStartedAt, if (coreStarted) 0 else 1)
+            }
+            if (!coreStarted) {
                 stopService()
                 return@launch
             }
-            val installed = withContext(Dispatchers.IO) { RootProxyManager.start(this@CoreRootService) }
+            val installed = withContext(Dispatchers.IO) { RootProxyManager.start(this@CoreRootService, prepared = true) }
             if (!installed) {
                 MessageHelper.sendMsg2UI(this@CoreRootService, AppConfig.MSG_STATE_START_FAILURE,
                     RootProxyManager.lastStartError ?: "Root tunnel setup failed")
@@ -82,6 +90,9 @@ class CoreRootService : Service(), ServiceControl {
                 return@launch
             }
             CoreServiceManager.rootRoutingInstalled(this@CoreRootService)
+            withContext(Dispatchers.IO) {
+                RootShell.recordTiming(this@CoreRootService, "root-start-total", SystemClock.elapsedRealtime() - started, 0)
+            }
         }
     }
 
@@ -93,9 +104,13 @@ class CoreRootService : Service(), ServiceControl {
         shutdownJob = CoroutineScope(Dispatchers.Main).launch {
             setupJob?.cancelAndJoin()
             setupJob = null
+            val stopStarted = SystemClock.elapsedRealtime()
             val routingRemoved = withContext(Dispatchers.IO) { RootProxyManager.stop(this@CoreRootService) }
             val stopped = CoreServiceManager.stopRootCoreLoop(this@CoreRootService, routingRemoved)
             cleaned = stopped
+            withContext(Dispatchers.IO) {
+                RootShell.recordTiming(this@CoreRootService, "root-stop-total", SystemClock.elapsedRealtime() - stopStarted, if (stopped) 0 else 1)
+            }
             if (destroyed) return@launch
             if (!stopped) {
                 LogUtil.e(AppConfig.TAG, "StartCore-Root: cleanup incomplete")

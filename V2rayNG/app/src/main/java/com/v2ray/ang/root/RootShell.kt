@@ -1,6 +1,7 @@
 package com.v2ray.ang.root
 
 import android.content.Context
+import android.os.SystemClock
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.util.LogUtil
 import java.io.File
@@ -31,7 +32,20 @@ object RootShell {
         val safePath = file.absolutePath.replace("'", "'\\''")
         // Android toybox timeout owns the root shell, so killing the su client cannot leave
         // a timed-out setup shell installing rules after rollback has already started.
-        return exec("timeout -s TERM -k 2 25 sh '$safePath'")
+        val started = SystemClock.elapsedRealtime()
+        val result = exec("timeout -s TERM -k 2 25 sh '$safePath'")
+        recordTiming(context, name, SystemClock.elapsedRealtime() - started, result.code)
+        return result
+    }
+
+    @Synchronized
+    fun recordTiming(context: Context, stage: String, elapsedMs: Long, result: Int) {
+        runCatching {
+            val dir = File(context.filesDir, AppConfig.ROOT_RUNTIME_DIR).apply { mkdirs() }
+            val file = File(dir, "root-timing.txt")
+            if (file.length() > 32768) file.writeText("")
+            file.appendText("${System.currentTimeMillis()} $stage ${elapsedMs}ms rc=$result\n")
+        }
     }
 
     private fun exec(command: String, timeoutSeconds: Long = 30): Result {

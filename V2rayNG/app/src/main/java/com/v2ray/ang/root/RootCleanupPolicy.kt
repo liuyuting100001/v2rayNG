@@ -27,29 +27,41 @@ if [ "${'$'}cleanup_failed" -eq 0 ]; then rm -f "${'$'}HEV_PIDFILE"; fi
 """.trimIndent())
     }
 
-    /** Verify actual jumps/routes, not merely that deletion commands were attempted. */
-    fun verify(tun: String, table: String, chains: List<String>): String = buildString {
+    /** Inspect the six firewall tables once; skip destructive no-op calls on a clean start. */
+    fun inspect(tun: String, table: String, chains: List<String>): String = buildString {
         appendLine("TUN_NAME=" + tun.toSingleQuotedYamlScalar())
         appendLine("ROUTE_TABLE=$table")
         appendLine("OWNED_CHAINS=" + chains.joinToString("|").toSingleQuotedYamlScalar())
         appendLine("""
-for fw in iptables ip6tables; do
-    for table in mangle filter nat; do
-        rules=${'$'}("${'$'}fw" -w 2 -t "${'$'}table" -S 2>&1); rc=${'$'}?
-        if [ "${'$'}rc" -ne 0 ]; then
-            if [ "${'$'}fw" = ip6tables ] && [ "${'$'}table" = nat ] && echo "${'$'}rules" | grep -qi "Table does not exist"; then continue; fi
-            echo "ROOT_CLEANUP: cannot verify ${'$'}fw ${'$'}table: ${'$'}rules"; cleanup_failed=1; continue
-        fi
-        if echo "${'$'}rules" | grep -E -- "-j (${'$'}{OWNED_CHAINS})( |${'$'})"; then cleanup_failed=1; fi
+check_clean() {
+    clean=0
+    for fw in iptables ip6tables; do
+        for table in mangle filter nat; do
+            rules=${'$'}("${'$'}fw" -w 2 -t "${'$'}table" -S 2>&1); rc=${'$'}?
+            if [ "${'$'}rc" -ne 0 ]; then
+                if [ "${'$'}fw" = ip6tables ] && [ "${'$'}table" = nat ] && echo "${'$'}rules" | grep -qi "Table does not exist"; then continue; fi
+                echo "ROOT_CLEANUP: cannot verify ${'$'}fw ${'$'}table"; clean=1; continue
+            fi
+            if echo "${'$'}rules" | grep -Eq -- "^-N (${'$'}{OWNED_CHAINS})( |${'$'})|-j (${'$'}{OWNED_CHAINS})( |${'$'})|-o ${'$'}{TUN_NAME} .* -j TCPMSS"; then clean=1; fi
+        done
     done
-done
-for family in -4 -6; do
-    rules=${'$'}(ip "${'$'}family" rule show) || cleanup_failed=1
-    if echo "${'$'}rules" | grep -E "fwmark (0x0?1000000/0x0?1000000).* (lookup ${'$'}{ROUTE_TABLE}|unreachable)"; then cleanup_failed=1; fi
-done
-if ip link show dev "${'$'}TUN_NAME" 2>/dev/null | grep -Eq "<([^>]*,)?UP[,>]"; then cleanup_failed=1; fi
-if [ "${'$'}cleanup_failed" -ne 0 ]; then echo "ROOT_CLEANUP: incomplete"; exit 1; fi
-echo "ROOT_CLEANUP: verified"
+    for family in -4 -6; do
+        rules=${'$'}(ip "${'$'}family" rule show 2>&1) || { clean=1; continue; }
+        if echo "${'$'}rules" | grep -Eq "lookup ${'$'}{ROUTE_TABLE}( |${'$'})|^1001:.*fwmark 0x0?1000000/0x0?1000000.*unreachable|^50(00|10|20|25|26|27|30|40|50):.*(goto 6000|iif ${'$'}{TUN_NAME}|lookup ${'$'}{ROUTE_TABLE}|to (10\.0\.0\.0/8|172\.16\.0\.0/12|192\.168\.0\.0/16) lookup main)|^6000:.* nop"; then clean=1; fi
+        routes=${'$'}(ip "${'$'}family" route show table "${'$'}ROUTE_TABLE" 2>&1); rc=${'$'}?
+        if [ "${'$'}rc" -eq 0 ]; then [ -z "${'$'}routes" ] || clean=1
+        elif ! echo "${'$'}routes" | grep -qi "FIB table does not exist"; then clean=1; fi
+    done
+    if ip link show dev "${'$'}TUN_NAME" 2>/dev/null | grep -Eq "<([^>]*,)?UP[,>]"; then clean=1; fi
+    return "${'$'}clean"
+}
 """.trimIndent())
+    }
+
+    fun verify(tun: String, table: String, chains: List<String>): String = buildString {
+        append(inspect(tun, table, chains))
+        appendLine("if ! check_clean; then cleanup_failed=1; fi")
+        appendLine("if [ \"\$cleanup_failed\" -ne 0 ]; then echo 'ROOT_CLEANUP: incomplete'; exit 1; fi")
+        appendLine("echo 'ROOT_CLEANUP: verified'")
     }
 }

@@ -762,7 +762,8 @@ object CoreConfigManager {
 
     private fun prioritizeManagedDnsTransport(v2rayConfig: V2rayConfig) {
         val resolverRules = v2rayConfig.routing.rules.filter {
-            it.inboundTag == arrayListOf(AppConfig.TAG_DNS)
+            it.inboundTag == arrayListOf(AppConfig.TAG_DNS) ||
+                it.inboundTag == arrayListOf(AppConfig.TAG_DOMESTIC_DNS)
         }
         if (resolverRules.isNotEmpty()) {
             v2rayConfig.routing.rules.removeAll(resolverRules.toSet())
@@ -933,27 +934,45 @@ object CoreConfigManager {
         policyGroupBalancerTags: Map<String, String>,
     ) {
         val servers = ArrayList<Any>()
-        // The explicit privacy switch protects all core-managed lookups, including
-        // domestic destinations. Application traffic still obeys its own routing rules.
+        // Encrypt both classes of managed DNS; direct CN domains can use a nearby
+        // resolver without rerouting the application's traffic or proxy-domain lookups.
         val secureDns = SettingsManager.isRootMode() &&
             MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)
         val remoteDns = if (secureDns) {
             ManagedDnsPolicy.encryptedResolvers()
         } else SettingsManager.getRemoteDnsServers()
-        val domesticDns = SettingsManager.getDomesticDnsServers()
+        val lastRule = MmkvManager.decodeRoutingRulesets()?.lastOrNull { it.enabled }
+        val cnBlacklist = lastRule?.outboundTag == AppConfig.TAG_DIRECT &&
+            lastRule.port == "0-65535" && lastRule.ip.isNullOrEmpty() && lastRule.domain.isNullOrEmpty() &&
+            lastRule.protocol.isNullOrEmpty() && lastRule.process.isNullOrEmpty() && lastRule.network.isNullOrBlank() &&
+            configContext.routingDomainRules.any { it.outboundTag == AppConfig.TAG_PROXY && "geosite:gfw" in it.domain }
+        val explicitCn = configContext.routingDomainRules.any {
+            it.outboundTag == AppConfig.TAG_DIRECT && "geosite:cn" in it.domain
+        }
+        val splitEncrypted = secureDns && (explicitCn || cnBlacklist)
+        val dnsContext = if (splitEncrypted) {
+            // Keep only explicitly proxied/blocked domains and the known CN direct class.
+            // Do not send arbitrary private or custom direct domains to a public CN resolver.
+            val rules = configContext.routingDomainRules.filter { it.outboundTag != AppConfig.TAG_DIRECT } +
+                CoreConfigContext.RoutingDomainRule(listOf("geosite:cn"), AppConfig.TAG_DIRECT)
+            configContext.copy(routingRegion = "cn", routingDomainRules = rules)
+        } else configContext
+        val domesticDns = if (splitEncrypted) ManagedDnsPolicy.domesticEncryptedResolvers()
+            else SettingsManager.getDomesticDnsServers()
 
         val hosts = buildDnsHostsFromRoutingRules(configContext)
-        val validateRegion = MmkvManager.decodeSettingsBool(AppConfig.PREF_DNS_VALIDATE_REGION, true) == true
-        if (!secureDns) {
+        if (splitEncrypted) hosts[AppConfig.DNS_ALIDNS_DOMAIN] = listOf("223.5.5.5", "223.6.6.6")
+        val validateRegion = splitEncrypted || MmkvManager.decodeSettingsBool(AppConfig.PREF_DNS_VALIDATE_REGION, true) == true
+        if (!secureDns || splitEncrypted) {
             buildDnsFromRoutingRules(
-                configContext = configContext,
+                configContext = dnsContext,
                 servers = servers,
                 remoteDns = remoteDns,
                 domesticDns = domesticDns,
                 excludeRegionDomains = validateRegion,
             )
             buildDnsValidateRegionFromRoutingRules(
-                configContext = configContext,
+                configContext = dnsContext,
                 servers = servers,
                 remoteDns = remoteDns,
                 domesticDns = domesticDns,

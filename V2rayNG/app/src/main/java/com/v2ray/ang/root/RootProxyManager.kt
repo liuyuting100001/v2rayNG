@@ -73,10 +73,13 @@ object RootProxyManager {
         private set
 
     @Synchronized
-    fun start(context: Context): Boolean {
+    fun prepareStart(context: Context): Boolean = teardown(context, fastCheck = true)
+
+    @Synchronized
+    fun start(context: Context, prepared: Boolean = false): Boolean {
         lastStartError = null
         val keepPrivacy = privacyGuardRequested()
-        if (!teardown(context, keepPrivacy)) {
+        if (!prepared && !teardown(context, keepPrivacy, fastCheck = true)) {
             lastStartError = "Previous Root routing could not be cleaned"
             return false
         }
@@ -105,7 +108,7 @@ object RootProxyManager {
      */
     @Synchronized
     fun startClientSharing(context: Context): Boolean {
-        if (!teardown(context)) return false
+        if (!teardown(context, fastCheck = true)) return false
         val script = buildTun2socksSetup(context, captureDeviceTraffic = false, forceLanShare = true)
             ?: return false
         val result = RootShell.runScript(context, "setup_rules.sh", script)
@@ -126,8 +129,8 @@ object RootProxyManager {
         return removed
     }
 
-    private fun teardown(context: Context, keepPrivacy: Boolean = false): Boolean {
-        val script = buildTeardown(context, keepPrivacy)
+    private fun teardown(context: Context, keepPrivacy: Boolean = false, fastCheck: Boolean = false): Boolean {
+        val script = buildTeardown(context, keepPrivacy, fastCheck)
         if (RootShell.runScript(context, "teardown_rules.sh", script).success) return true
         LogUtil.w(AppConfig.TAG, "RootProxyManager: cleanup incomplete; retrying owned rules")
         return RootShell.runScript(context, "teardown_rules.sh", script).success
@@ -206,8 +209,8 @@ object RootProxyManager {
             appendLine("echo \$T2S_PID > '$pidFile'")
             appendLine("echo ${AppConfig.ROOT_OOM_SCORE} > /proc/\$T2S_PID/oom_score_adj 2>/dev/null || true")
             // wait for the interface hev creates to appear
-            appendLine("i=0; while [ \$i -lt 20 ]; do ip link show $TUN >/dev/null 2>&1 && break; sleep 0.3; i=\$((i+1)); done")
-            appendLine("ip link show $TUN >/dev/null 2>&1 || { echo 'tun device did not come up'; cat '$logFile' 2>/dev/null; exit 1; }")
+            appendLine("i=0; while [ \$i -lt 60 ]; do kill -0 \$T2S_PID 2>/dev/null || break; grep -q '^iff:[[:space:]]*$TUN\$' /proc/\$T2S_PID/fdinfo/* 2>/dev/null && break; sleep 0.1; i=\$((i+1)); done")
+            appendLine("kill -0 \$T2S_PID 2>/dev/null && grep -q '^iff:[[:space:]]*$TUN\$' /proc/\$T2S_PID/fdinfo/* 2>/dev/null || { echo 'HEV did not acquire the tunnel'; exit 1; }")
             // relax reverse-path filtering for the tun
             appendLine("echo 0 > /proc/sys/net/ipv4/conf/$TUN/rp_filter 2>/dev/null || true")
             appendLine("echo 0 > /proc/sys/net/ipv4/conf/all/rp_filter 2>/dev/null || true")
@@ -269,7 +272,7 @@ object RootProxyManager {
                     appendLine("ip6tables -t filter -C OUTPUT -j ${AppConfig.ROOT_V6_CHAIN}")
                 }
             }
-        }
+        }.replace(Regex("\\b(ip6?tables)(?= -[tDFXCIAN])"), "\$1 -w 2")
     }
 
     /**
@@ -597,52 +600,60 @@ object RootProxyManager {
 
     // ---------------------------------------------------------------- teardown
 
-    private fun buildTeardown(context: Context, keepPrivacy: Boolean): String {
+    private fun buildTeardown(context: Context, keepPrivacy: Boolean, fastCheck: Boolean): String {
         val runDir = File(context.filesDir, AppConfig.ROOT_RUNTIME_DIR)
         val pidFile = File(runDir, "tun2socks.pid").absolutePath
         val oomGuardPid = File(runDir, "oomguard.pid").absolutePath
         val corePid = Process.myPid()
+        val ownedChains = listOf(CHAIN, AppConfig.ROOT_V6_CHAIN, AppConfig.ROOT_DNS_OUT_CHAIN,
+            AppConfig.ROOT_DNS_CHAIN, AppConfig.ROOT_FWD_CHAIN, AppConfig.ROOT_V6_FWD_CHAIN,
+            AppConfig.ROOT_V6_PRE_CHAIN, "V2NG_EGRESS_OUT", "V2NG_PRIVACY_OUT")
         return buildString {
             appendLine("cleanup_failed=0")
+            if (fastCheck) {
+                append(RootCleanupPolicy.inspect(TUN, TABLE.toString(), ownedChains))
+                appendLine("if [ ! -e '$pidFile' ] && [ ! -e '$oomGuardPid' ] && ! pidof libhevsockstun.so >/dev/null 2>&1 && check_clean; then")
+                appendLine("echo 'ROOT_CLEANUP: already clean'; exit 0; fi")
+            }
             // mangle (TUN2SOCKS), both families
             for (cmd in listOf("iptables", "ip6tables")) {
-                appendLine("while $cmd -t mangle -C OUTPUT -j $CHAIN 2>/dev/null; do $cmd -t mangle -D OUTPUT -j $CHAIN 2>/dev/null || break; done")
+                appendLine("i=0; while [ \$i -lt 16 ] && $cmd -t mangle -C OUTPUT -j $CHAIN 2>/dev/null; do $cmd -t mangle -D OUTPUT -j $CHAIN 2>/dev/null || break; i=\$((i+1)); done")
                 appendLine("$cmd -t mangle -F $CHAIN 2>/dev/null || true")
                 appendLine("$cmd -t mangle -X $CHAIN 2>/dev/null || true")
             }
             // IPv6 blackhole chain (only set up when v6 is disabled; harmless if absent)
-            appendLine("while ip6tables -t filter -C OUTPUT -j ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null; do ip6tables -t filter -D OUTPUT -j ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || break; done")
+            appendLine("i=0; while [ \$i -lt 16 ] && ip6tables -t filter -C OUTPUT -j ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null; do ip6tables -t filter -D OUTPUT -j ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
             appendLine("ip6tables -t filter -F ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || true")
             appendLine("ip6tables -t filter -X ${AppConfig.ROOT_V6_CHAIN} 2>/dev/null || true")
             // routing rule + table
-            appendLine("while ip rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do :; done")
-            appendLine("while ip -6 rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do :; done")
+            appendLine("i=0; while [ \$i -lt 16 ] && ip rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
+            appendLine("i=0; while [ \$i -lt 16 ] && ip -6 rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
             for (family in listOf("ip", "ip -6")) {
-                appendLine("while $family rule del fwmark $MARK priority $FAIL_PRIORITY unreachable 2>/dev/null; do :; done")
-                appendLine("while $family rule del fwmark $LEGACY_MARK table $TABLE priority $PRIORITY 2>/dev/null; do :; done")
+                appendLine("i=0; while [ \$i -lt 16 ] && $family rule del fwmark $MARK priority $FAIL_PRIORITY unreachable 2>/dev/null; do i=\$((i+1)); done")
+                appendLine("i=0; while [ \$i -lt 16 ] && $family rule del fwmark $LEGACY_MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
             }
             appendLine("ip route flush table $TABLE 2>/dev/null || true")
             appendLine("ip -6 route flush table $TABLE 2>/dev/null || true")
             // LAN / tethering sharing (always cleaned, harmless if it was never set up)
-            appendLine("while iptables -C FORWARD -j ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null; do iptables -D FORWARD -j ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null || break; done")
+            appendLine("i=0; while [ \$i -lt 16 ] && iptables -C FORWARD -j ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null; do iptables -D FORWARD -j ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
             appendLine("iptables -F ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null || true")
             appendLine("iptables -X ${AppConfig.ROOT_FWD_CHAIN} 2>/dev/null || true")
-            appendLine("while iptables -t mangle -C FORWARD -o $TUN -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1350 2>/dev/null; do iptables -t mangle -D FORWARD -o $TUN -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1350 2>/dev/null || break; done")
-            appendLine("while iptables -t nat -C PREROUTING -j ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null; do iptables -t nat -D PREROUTING -j ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null || break; done")
+            appendLine("i=0; while [ \$i -lt 16 ] && iptables -t mangle -C FORWARD -o $TUN -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1350 2>/dev/null; do iptables -t mangle -D FORWARD -o $TUN -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --set-mss 1350 2>/dev/null || break; i=\$((i+1)); done")
+            appendLine("i=0; while [ \$i -lt 16 ] && iptables -t nat -C PREROUTING -j ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null; do iptables -t nat -D PREROUTING -j ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
             appendLine("iptables -t nat -F ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null || true")
             appendLine("iptables -t nat -X ${AppConfig.ROOT_DNS_CHAIN} 2>/dev/null || true")
             // device DNS DNAT chain (root mode)
-            appendLine("while iptables -t nat -C OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null; do iptables -t nat -D OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || break; done")
+            appendLine("i=0; while [ \$i -lt 16 ] && iptables -t nat -C OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null; do iptables -t nat -D OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
             appendLine("iptables -t nat -F ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
             appendLine("iptables -t nat -X ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
-            appendLine("while ip6tables -t nat -C OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null; do ip6tables -t nat -D OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || break; done")
+            appendLine("i=0; while [ \$i -lt 16 ] && ip6tables -t nat -C OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null; do ip6tables -t nat -D OUTPUT -j ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
             appendLine("ip6tables -t nat -F ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
             appendLine("ip6tables -t nat -X ${AppConfig.ROOT_DNS_OUT_CHAIN} 2>/dev/null || true")
             // IPv6 LAN-sharing chains (forward accept/reject + forwarded-client marking)
-            appendLine("while ip6tables -C FORWARD -j ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null; do ip6tables -D FORWARD -j ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null || break; done")
+            appendLine("i=0; while [ \$i -lt 16 ] && ip6tables -C FORWARD -j ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null; do ip6tables -D FORWARD -j ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
             appendLine("ip6tables -F ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null || true")
             appendLine("ip6tables -X ${AppConfig.ROOT_V6_FWD_CHAIN} 2>/dev/null || true")
-            appendLine("while ip6tables -t mangle -C PREROUTING -j ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null; do ip6tables -t mangle -D PREROUTING -j ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || break; done")
+            appendLine("i=0; while [ \$i -lt 16 ] && ip6tables -t mangle -C PREROUTING -j ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null; do ip6tables -t mangle -D PREROUTING -j ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || break; i=\$((i+1)); done")
             appendLine("ip6tables -t mangle -F ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || true")
             appendLine("ip6tables -t mangle -X ${AppConfig.ROOT_V6_PRE_CHAIN} 2>/dev/null || true")
             // Match the actual rules we installed, never delete an OEM rule by priority alone.
@@ -663,9 +674,7 @@ object RootProxyManager {
             appendLine("p=\$(cat '$oomGuardPid' 2>/dev/null); case \"\$p\" in ''|*[!0-9]*) ;; *) if tr '\\000' ' ' < /proc/\$p/cmdline 2>/dev/null | grep -q 'oom_score_adj.*sleep 5'; then kill \"\$p\" 2>/dev/null || true; fi ;; esac")
             appendLine("rm -f '$oomGuardPid'")
             appendLine("echo 0 > /proc/$corePid/oom_score_adj 2>/dev/null || true")
-            append(RootCleanupPolicy.verify(TUN, TABLE.toString(), listOf(CHAIN, AppConfig.ROOT_V6_CHAIN,
-                AppConfig.ROOT_DNS_OUT_CHAIN, AppConfig.ROOT_DNS_CHAIN, AppConfig.ROOT_FWD_CHAIN,
-                AppConfig.ROOT_V6_FWD_CHAIN, AppConfig.ROOT_V6_PRE_CHAIN, "V2NG_EGRESS_OUT", "V2NG_PRIVACY_OUT")))
+            append(RootCleanupPolicy.verify(TUN, TABLE.toString(), ownedChains))
         }.replace(Regex("\\b(ip6?tables)(?= -[tDFXCI])"), "\$1 -w 2")
     }
 }

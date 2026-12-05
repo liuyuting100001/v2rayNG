@@ -120,5 +120,9 @@ class RootProxyManagerTest {
         val check = RootCleanupPolicy.verify("utun7788", "2024", listOf("CORE_FILTER"))
         org.junit.jupiter.api.Assertions.assertTrue(check.contains("Table does not exist"))
         org.junit.jupiter.api.Assertions.assertTrue(check.contains("ROOT_CLEANUP: incomplete"))
+        assertTrue(check.contains("check_clean"))
+        assertTrue(check.contains("FIB table does not exist"))
+        assertTrue(check.contains("^-N"))
+        assertTrue(check.contains("lookup"))
     }
 }
