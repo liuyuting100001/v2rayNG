@@ -67,7 +67,9 @@ class CoreRootService : Service(), ServiceControl {
             if (!RootProxyManager.start(this@CoreRootService)) {
                 LogUtil.e(AppConfig.TAG, "StartCore-Root: failed to start root mode; privacy guard retained if enabled")
                 stopSelf()
+                return@launch
             }
+            withContext(Dispatchers.Main.immediate) { CoreServiceManager.rootRoutingInstalled(this@CoreRootService) }
         }
 
         return START_STICKY
