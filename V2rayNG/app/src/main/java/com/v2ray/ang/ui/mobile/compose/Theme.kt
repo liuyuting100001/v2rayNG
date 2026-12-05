@@ -3,6 +3,9 @@ package com.v2ray.ang.ui.mobile.compose
 import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -175,7 +178,7 @@ fun AppTheme(
     val colorScheme = if (mode == "3" && darkTheme) {
         baseColorScheme.copy(
             background = Color.Black,
-            surface = Color.Black,
+            surface = Color(0xFF101010),
             surfaceDim = Color.Black,
             surfaceContainerLowest = Color.Black,
             surfaceContainerLow = Color(0xFF101010),
@@ -202,7 +205,8 @@ fun AppTheme(
         LocalAppNotification provides AppNotificationManager
     ) {
         MaterialExpressiveTheme(
-            colorScheme = colorScheme
+            colorScheme = colorScheme,
+            shapes = Shapes(extraSmall = RoundedCornerShape(4.dp), small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(28.dp))
         ) {
             Box(modifier = Modifier.fillMaxSize().background(colorScheme.background)) {
                 AppNotificationBridge()
