@@ -13,8 +13,8 @@ import com.v2ray.ang.AppConfig
  */
 internal object RootPrivacyPolicy {
     // New opt-in: never silently re-enable the incompatible legacy kill switch.
-    const val PREF_EGRESS_GUARD = "local_root_route_fallback_guard_v2"
-    const val PREF_SECURE_DNS = "local_root_secure_dns"
+    const val PREF_EGRESS_GUARD = "local_root_marked_egress_guard_v3"
+    const val PREF_SECURE_DNS = "local_root_secure_dns_v2"
     const val PREF_TRACKER_BLOCK = "local_root_tracker_block"
     const val PREF_TRACKER_ALLOW = "local_root_tracker_allow"
     const val PREF_REVIEWED_SYSTEM = "local_root_reviewed_system_packages"
@@ -147,6 +147,19 @@ internal object RootPrivacyPolicy {
             appendLine("${'$'}V2NG_ADD_JUMP")
             appendLine("COMMIT")
             appendLine("V2NG_EOF")
+        }
+    }
+
+    /** Reject only packets already classified for the proxy and unexpectedly routed outside TUN.
+     * The core's intentional direct outbound, LAN and explicit bypasses remain unaffected.
+     */
+    fun markedEgressGuard(mark: String, ipv6: Boolean): String = buildString {
+        require(mark == "0x01000000/0x01000000")
+        for (cmd in if (ipv6) listOf("iptables", "ip6tables") else listOf("iptables")) {
+            appendLine("$cmd -t filter -N $CHAIN 2>/dev/null || true")
+            appendLine("$cmd -t filter -F $CHAIN")
+            appendLine("$cmd -t filter -A $CHAIN -m mark --mark $mark ! -o ${AppConfig.ROOT_TUN_NAME} -j REJECT")
+            appendLine("$cmd -t filter -I OUTPUT 1 -j $CHAIN")
         }
     }
 
