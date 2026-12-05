@@ -154,6 +154,10 @@ fun MainScreen(
         drawerContent = {
             MainDrawerContent(
                 drawerState = drawerState,
+                onPrivacyClick = {
+                    scope.launch { drawerState.close() }
+                    showPrivacy = true
+                },
                 onNavigate = { route ->
                     scope.launch { drawerState.close() }
                     onNavigate(route)
@@ -192,13 +196,7 @@ fun MainScreen(
                         }
                     }
                 )
-                FilledTonalButton(
-                    onClick = { showPrivacy = true },
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                ) {
-                    Text(stringResource(R.string.local_privacy_policy_title), style = MaterialTheme.typography.labelLarge)
-                }
+
                 }
             },
             floatingActionButton = {},
