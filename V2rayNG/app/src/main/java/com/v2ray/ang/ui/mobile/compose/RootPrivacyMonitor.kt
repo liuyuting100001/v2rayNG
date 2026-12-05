@@ -62,6 +62,18 @@ private suspend fun networkSnapshot(context: Context): String = withContext(Disp
         ip -6 route show table 2024 2>&1 || true
         echo '===== TUN interface ====='
         ip -s link show utun7788 2>&1 || true
+        echo '===== Marked route checks (no network requests) ====='
+        ip route get 1.1.1.1 mark 0x01000000 2>&1 || true
+        ip -6 route get 2001:4860:4860::8888 mark 0x01000000 2>&1 || true
+        echo '===== Private DNS settings ====='
+        settings get global private_dns_mode 2>&1 || true
+        settings get global private_dns_specifier 2>&1 || true
+        echo '===== Legacy IMS guard presence ====='
+        if [ -f /data/adb/service.d/ims-v2ray-guard.sh ]; then echo 'Legacy IMS guard script exists; inspect for blanket system UID bypasses'; fi
+        echo '===== TCP statistics ====='
+        cat /proc/net/snmp 2>&1 || true
+        echo '===== Android network validation ====='
+        dumpsys connectivity | grep 'NetworkAgentInfo' | grep 'VALIDATED' | head -n 12 || true
         iptables -t mangle -nvxL CORE_FILTER 2>&1 || true
         iptables -t nat -nvxL CORE_DNS_OUT 2>&1 || true
         iptables -t filter -nvxL V2NG_PRIVACY_OUT 2>&1 || true
