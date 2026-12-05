@@ -186,3 +186,39 @@ whitespace outside touched declarations or reorder imports except as the diff re
   issue requires it. Keep a stable path for supported non-preview devices, gate by runtime API or
   feature availability, and test both paths. After an API guard, opt-in, or lint suppression, run
   `:app:lintPlaystoreDebug` and also `:app:lintFdroidDebug` when behavior differs by distribution.
+
+
+# Project implementation and release rules
+
+## UI / UX (owner requirements, 2026-12-05)
+
+All Android UI, UX, interaction and development work uses Google Material 3 Expressive (M3E) by default. Read the actual project's version catalog before choosing API signatures. Use Jetpack Compose AndroidX APIs for Compose screens; do not mix in Views components solely for visual styling.
+
+- Official Material guidelines, AndroidX source and versioned API documentation take precedence.
+- Use native components for controls, semantics, press feedback, motion, shape morphing and layout. No unnecessary custom drawing or simulated M3E widgets.
+- Use semantic color, typography, shape, elevation, spacing and motion tokens. Keep hierarchy clear; don't substitute large rounded cards, excessive pills or saturated colors for design.
+- Preserve dynamic color, light/dark/OLED themes, accessibility, font scale and adaptive phone/tablet layouts. Keep original business logic and all actions.
+- Review each screen's normal, pressed, selected, loading, error and empty states, including scroll, modal, keyboard and back navigation behavior.
+- The primary connection control uses native FilledIconToggleButton with expressive shapes; state follows the actual service.
+- Use the same background role for the idle content canvas and transparent non-dragging reorder wrappers. Avoid square backgrounds inside rounded cards.
+
+### Required reference order
+1. https://m3.material.io/
+2. https://developer.android.com/develop/ui/compose/designsystems/material3
+3. https://github.com/mfskys/M3E-Skills
+4. https://github.com/Albermonte/android-skills
+5. https://github.com/charliesbot/android-design
+6. https://github.com/android/androidify
+7. https://github.com/material-components/material-components-android (Views reference; use Compose equivalent for Compose screens)
+
+If third-party guidance conflicts with official specifications or the pinned library API, use official specifications and actual API.
+
+## Network / privacy
+
+Root transport and privacy policy are separate from UI. Preserve system DNS, IMS/emergency, DHCP, LAN/Quick Share and explicit direct routing. Do not silently turn on unvalidated global reject rules. Preserve upstream performance settings unless measured evidence justifies a change. Never treat SOCKS ping success as proof of all-app connectivity or leak prevention.
+
+Acceptance must include Google account management, Gmail, YouTube, ChatGPT upload/send, X posting, WeChat voice/media, direct China routing, IPv4/IPv6, Wi-Fi/cellular handover, DNS and intended fail-closed behavior. Compare upload, download, latency and retransmission against the same device/upstream/node baseline. Include stopped-service/boot scope in claims about leak prevention. Do not promise complete Root/VPN concealment.
+
+## Delivery
+
+Do not request a new owner build after individual partial changes. Finish the agreed scope and perform available source, compile, runtime, screenshot, layout and performance checks first. Report the exact checks actually run and any blocked checks. No cloud Android build, automatic ADB installation or automatic upload of network diagnostics. Owner's local CMD workflow outputs APK and log on Desktop. A separate read-only diagnostic may inspect the already installed version without a rebuild. No release claim before device acceptance; if local access is unavailable, explain that blocker rather than claiming a pass.
