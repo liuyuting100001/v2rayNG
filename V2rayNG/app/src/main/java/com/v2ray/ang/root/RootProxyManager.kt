@@ -209,7 +209,7 @@ object RootProxyManager {
             appendLine("echo \$T2S_PID > '$pidFile'")
             appendLine("echo ${AppConfig.ROOT_OOM_SCORE} > /proc/\$T2S_PID/oom_score_adj 2>/dev/null || true")
             // wait for the interface hev creates to appear
-            appendLine("i=0; while [ \$i -lt 60 ]; do kill -0 \$T2S_PID 2>/dev/null || break; grep -q '^iff:[[:space:]]*$TUN\$' /proc/\$T2S_PID/fdinfo/* 2>/dev/null && break; sleep 0.1; i=\$((i+1)); done")
+            appendLine("i=0; while [ \$i -lt 300 ]; do kill -0 \$T2S_PID 2>/dev/null || break; grep -q '^iff:[[:space:]]*$TUN\$' /proc/\$T2S_PID/fdinfo/* 2>/dev/null && break; sleep 0.02; i=\$((i+1)); done")
             appendLine("kill -0 \$T2S_PID 2>/dev/null && grep -q '^iff:[[:space:]]*$TUN\$' /proc/\$T2S_PID/fdinfo/* 2>/dev/null || { echo 'HEV did not acquire the tunnel'; exit 1; }")
             // relax reverse-path filtering for the tun
             appendLine("echo 0 > /proc/sys/net/ipv4/conf/$TUN/rp_filter 2>/dev/null || true")
@@ -614,15 +614,19 @@ object RootProxyManager {
             AppConfig.ROOT_V6_PRE_CHAIN, "V2NG_EGRESS_OUT", "V2NG_PRIVACY_OUT")
         return buildString {
             appendLine("cleanup_failed=0")
+            appendLine("phase() { read -r u rest < /proc/uptime; echo \"ROOT_PHASE: \$1 \$u\"; }")
+            appendLine("phase preflight")
             if (fastCheck) {
                 append(RootCleanupPolicy.inspect(TUN, TABLE.toString(), ownedChains))
                 appendLine("if [ ! -e '$pidFile' ] && [ ! -e '$oomGuardPid' ] && ! pidof libhevsockstun.so >/dev/null 2>&1 && check_clean; then")
-                appendLine("echo 'ROOT_CLEANUP: already clean'; exit 0; fi")
+                appendLine("phase done; echo 'ROOT_CLEANUP: already clean'; exit 0; fi")
             }
+            appendLine("phase firewall")
             append(RootCleanupPolicy.removeOwnedFirewall(TUN, CHAIN, AppConfig.ROOT_V6_CHAIN,
                 AppConfig.ROOT_DNS_OUT_CHAIN, AppConfig.ROOT_DNS_CHAIN, AppConfig.ROOT_FWD_CHAIN,
                 AppConfig.ROOT_V6_FWD_CHAIN, AppConfig.ROOT_V6_PRE_CHAIN))
             // routing rule + table
+            appendLine("phase routing")
             appendLine("echo 'ROOT_STAGE: cleanup routing'")
             appendLine("i=0; while [ \$i -lt 16 ] && ip rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
             appendLine("i=0; while [ \$i -lt 16 ] && ip -6 rule del fwmark $MARK table $TABLE priority $PRIORITY 2>/dev/null; do i=\$((i+1)); done")
@@ -641,15 +645,23 @@ object RootProxyManager {
                 "from 192.168.0.0/16 lookup $TABLE pref 5050", "nop pref 6000"
             )) appendLine("ip rule del $rule 2>/dev/null || true")
             // tun device down + helper process
+            appendLine("phase hev")
             appendLine("echo 'ROOT_STAGE: cleanup HEV'")
-            appendLine("ip link set dev $TUN down 2>/dev/null || true")
+            // HEV owns the non-persistent TUN. Close its file descriptors before asking
+            // the kernel to change link state; avoid an unnecessary rtnetlink operation.
             append(RootCleanupPolicy.retireHev(TUN, File(runDir, "tun2socks.yml").absolutePath, pidFile))
+            appendLine("phase tun")
+            appendLine("echo 'ROOT_STAGE: cleanup TUN'")
+            appendLine("if [ \$cleanup_failed -eq 0 ] && [ -d /sys/class/net/$TUN ]; then timeout -s TERM -k 1 1 ip link set dev $TUN down 2>/dev/null || cleanup_failed=1; fi")
+            appendLine("phase oom")
             // stop the OOM re-pin loop and restore the core process's LMK priority
             appendLine("p=\$(cat '$oomGuardPid' 2>/dev/null); case \"\$p\" in ''|*[!0-9]*) ;; *) if tr '\\000' ' ' < /proc/\$p/cmdline 2>/dev/null | grep -q 'oom_score_adj.*sleep 5'; then kill \"\$p\" 2>/dev/null || true; fi ;; esac")
             appendLine("rm -f '$oomGuardPid'")
             appendLine("echo 0 > /proc/$corePid/oom_score_adj 2>/dev/null || true")
+            appendLine("phase verify")
             appendLine("echo 'ROOT_STAGE: cleanup verification'")
             append(RootCleanupPolicy.verify(TUN, TABLE.toString(), ownedChains))
+            appendLine("phase done")
         }.replace(Regex("\\b(ip6?tables)(?= -[tDFXCI])"), "\$1 -w 2")
     }
 }
