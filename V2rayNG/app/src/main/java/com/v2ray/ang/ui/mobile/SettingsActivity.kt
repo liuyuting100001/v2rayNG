@@ -206,6 +206,10 @@ fun SettingsScreen(
     val modeEntries = stringArrayResource(R.array.mode_entries).toList()
     val modeValues = stringArrayResource(R.array.mode_value).toList()
 
+    if (showPrivacyPanel) {
+        RootPrivacyPanel { showPrivacyPanel = false }
+        return
+    }
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         topBar = {
@@ -735,5 +739,4 @@ fun SettingsScreen(
             NavigationBarsSpacer()
         }
     }
-    if (showPrivacyPanel) RootPrivacyPanel { showPrivacyPanel = false }
 }
