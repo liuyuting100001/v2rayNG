@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.main.MainAction
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MainBottomBar(
     displayText: String,
@@ -50,14 +51,12 @@ fun MainBottomBar(
                     }
                 }
             }
-            FilledTonalIconButton(
-                onClick = { onAction(MainAction.ToggleService) },
+            FilledIconToggleButton(
+                checked = isRunning,
+                onCheckedChange = { onAction(MainAction.ToggleService) },
                 modifier = Modifier.size(52.dp),
-                shape = MaterialTheme.shapes.medium,
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = if (isRunning) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
-                )
+                shapes = IconButtonDefaults.toggleableShapes(),
+                colors = IconButtonDefaults.filledIconToggleButtonColors()
             ) {
                 Icon(painterResource(if (isRunning) R.drawable.ic_stop_24dp else R.drawable.ic_play_24dp),
                     contentDescription = stringResource(if (isRunning) R.string.acc_stop else R.string.acc_start))
