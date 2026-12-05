@@ -66,7 +66,7 @@ internal val drawerItems = primaryDrawerItems + listOf(
 )
 
 @Composable
-fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) -> Unit) {
+fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = null, onNavigate: (MainDestination) -> Unit) {
     val drawerScrollState = rememberScrollState()
 
     ModalDrawerSheet(
@@ -110,7 +110,15 @@ fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) ->
                 }
             }
             drawerItems.forEachIndexed { index, item ->
-                if (index == primaryDrawerItems.size) AppDivider()
+                if (index == primaryDrawerItems.size) {
+                    onPrivacyClick?.let { open ->
+                        NavigationDrawerItem(label = { Text(stringResource(R.string.local_privacy_policy_title)) },
+                            selected = false, onClick = open,
+                            icon = { Icon(painterResource(R.drawable.ic_settings_24dp), contentDescription = null) },
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding))
+                    }
+                    AppDivider()
+                }
                 NavigationDrawerItem(
                     label = { Text(stringResource(item.labelRes)) },
                     selected = false,
