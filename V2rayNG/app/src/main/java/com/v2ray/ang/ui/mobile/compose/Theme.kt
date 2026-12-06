@@ -203,13 +203,18 @@ fun AppTheme(
         if (mode == "3" && darkTheme) {
             baseColorScheme.copy(
                 background = Color.Black,
-                surface = Color(0xFF101010),
+                surface = Color.Black,
                 surfaceDim = Color.Black,
+                surfaceBright = Color(0xFF252525),
+                surfaceVariant = Color(0xFF242424),
+                onSurfaceVariant = Color(0xFFC4C4C4),
+                outline = Color(0xFF858585),
+                outlineVariant = Color(0xFF303030),
                 surfaceContainerLowest = Color.Black,
-                surfaceContainerLow = Color(0xFF101010),
-                surfaceContainer = Color(0xFF151515),
-                surfaceContainerHigh = Color(0xFF202020),
-                surfaceContainerHighest = Color(0xFF292929),
+                surfaceContainerLow = Color(0xFF121212),
+                surfaceContainer = Color(0xFF171717),
+                surfaceContainerHigh = Color(0xFF1E1E1E),
+                surfaceContainerHighest = Color(0xFF262626),
                 surfaceTint = Color.Transparent,
             )
         } else baseColorScheme
