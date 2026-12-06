@@ -19,6 +19,9 @@ android {
         targetSdk = 37
         versionCode = 764
         versionName = "2.4.4"
+        // Enabled only when the local builder selects the patched native AAR.
+        buildConfigField("boolean", "LOCAL_SAFE_PRECONNECT",
+            (project.providers.gradleProperty("LOCAL_SAFE_PRECONNECT").orNull == "true").toString())
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
         splits {
