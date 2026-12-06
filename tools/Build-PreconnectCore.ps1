@@ -116,9 +116,13 @@ try {
     $mobile = 'v0.0.0-20261117202452-47699113848a'
     & $goExe install "golang.org/x/mobile/cmd/gomobile@$mobile" "golang.org/x/mobile/cmd/gobind@$mobile"
     NativeCheck 'Install pinned gomobile tools'
+    $mobileExe = Join-Path $env:GOBIN 'gomobile.exe'
+    & $mobileExe init | Out-Host
+    NativeCheck 'Initialize gomobile'
+    & $goExe mod tidy | Out-Host
+    NativeCheck 'Resolve native binding dependencies'
     & $goExe test github.com/xtls/xray-core/proxy/vless/outbound -run '^TestSafePreconnect' -count=1 | Out-Host
     NativeCheck 'Native preconnect regression tests'
-    $mobileExe = Join-Path $env:GOBIN 'gomobile.exe'
     $tmpAar = Join-Path $work 'libv2ray.aar'
     & $mobileExe bind -target=android/arm64 -androidapi 24 -trimpath '-ldflags=-s -w -buildid= -checklinkname=0' -o $tmpAar ./ | Out-Host
     NativeCheck 'Build local ARM64 AAR'
