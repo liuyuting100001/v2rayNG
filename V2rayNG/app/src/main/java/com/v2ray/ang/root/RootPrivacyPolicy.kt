@@ -19,6 +19,8 @@ internal object RootPrivacyPolicy {
     const val PREF_TRACKER_ALLOW = "local_root_tracker_allow"
     const val PREF_REVIEWED_SYSTEM = "local_root_reviewed_system_packages"
     private const val CHAIN = "V2NG_EGRESS_OUT"
+    const val IPV6_DNS_RELAY_PORT = 10553
+    const val IPV6_DNS_RELAY_TAG = "root-v6-dns"
 
     /** The network stack may use its own APK UID on modular Android builds. */
     fun networkValidationUids(context: Context): List<Int> {
