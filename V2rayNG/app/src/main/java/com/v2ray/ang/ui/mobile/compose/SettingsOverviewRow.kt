@@ -15,6 +15,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import com.v2ray.ang.R
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -32,11 +34,8 @@ internal fun SettingsOverviewRow(
     onClick: () -> Unit
 ) {
     val c = MaterialTheme.colorScheme
-    val (iconBackground, iconForeground) = when (tone % 3) {
-        1 -> c.secondaryContainer to c.onSecondaryContainer
-        2 -> c.tertiaryContainer to c.onTertiaryContainer
-        else -> c.primaryContainer to c.onPrimaryContainer
-    }
+    val iconBackground = c.secondaryContainer
+    val iconForeground = c.onSecondaryContainer
     // Native expressive component manages press/focus/shape transitions itself.
     val count = if (first && last) 1 else if (first || last) 2 else 3
     val index = if (first) 0 else if (last) count - 1 else 1
@@ -54,7 +53,11 @@ internal fun SettingsOverviewRow(
                         Icon(painterResource(iconRes), contentDescription = null, tint = iconForeground, modifier = Modifier.size(24.dp))
                     }
                 }
-            }
+            },
+        trailingContent = {
+            Icon(painterResource(R.drawable.ic_expand_more_24dp), contentDescription = null,
+                tint = c.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(-90f))
+        }
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium)
     }
