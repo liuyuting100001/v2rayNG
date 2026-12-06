@@ -211,6 +211,14 @@ object CoreConfigManager {
 
         // User routing rules (policyGroupBalancerTags rewrites TAG_PROXY→balancer when main is POLICYGROUP).
         configureRouting(configContext, v2rayConfig, policyGroupBalancerTags)
+        if (SettingsManager.isRootMode() &&
+            MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) {
+            // Change only unrestricted direct defaults, preserving explicit user
+            // destinations and built-in domestic/LAN exceptions. No per-packet work.
+            v2rayConfig.routing.rules.forEach { rule ->
+                protectRootDefaultRoute(rule, policyGroupBalancerTags[AppConfig.TAG_PROXY])
+            }
+        }
         configureFakeDns(v2rayConfig)
         configureDns(configContext, v2rayConfig, policyGroupBalancerTags)
         configureLocalDns(configContext, v2rayConfig)
@@ -1306,6 +1314,21 @@ object CoreConfigManager {
     /**
      * Configure routing domain strategy and append enabled user rules.
      */
+    internal fun protectRootDefaultRoute(rule: V2rayConfig.RoutingBean.RulesBean, proxyBalancer: String?) {
+        if (rule.outboundTag != AppConfig.TAG_DIRECT || rule.balancerTag != null) return
+        if (!rule.domain.isNullOrEmpty() || !rule.process.isNullOrEmpty() ||
+            !rule.source.isNullOrEmpty() || !rule.user.isNullOrEmpty() ||
+            !rule.inboundTag.isNullOrEmpty() || !rule.protocol.isNullOrEmpty() ||
+            !rule.attrs.isNullOrBlank() || !rule.sourcePort.isNullOrBlank()) return
+        val ip = rule.ip.orEmpty().toSet()
+        if (ip.isNotEmpty() && ip != setOf("0.0.0.0/0", "::/0")) return
+        if (!rule.port.isNullOrBlank() && rule.port !in setOf("0-65535", "1-65535")) return
+        if (!rule.network.isNullOrBlank() &&
+            rule.network.split(',').map { it.trim() }.toSet() != setOf("tcp", "udp")) return
+        rule.balancerTag = proxyBalancer
+        rule.outboundTag = if (proxyBalancer == null) AppConfig.TAG_PROXY else null
+    }
+
     private fun configureRouting(
         configContext: CoreConfigContext,
         v2rayConfig: V2rayConfig,
