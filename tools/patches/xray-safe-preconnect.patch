@@ -1,0 +1,264 @@
+diff --git a/proxy/vless/outbound/outbound.go b/proxy/vless/outbound/outbound.go
+--- a/proxy/vless/outbound/outbound.go
++++ b/proxy/vless/outbound/outbound.go
+@@ -9,1 +9,0 @@
+-	"sync"
+@@ -57,9 +56,2 @@
+-	testpre  uint32
+-	initpre  sync.Once
+-	preConns chan *ConnExpire
+-}
+-
+-type ConnExpire struct {
+-	Conn   stat.Connection
+-	Expire time.Time
+-}
++	prePool *safePreconnectPool
++}
+@@ -129,1 +121,3 @@
+-	handler.testpre = a.Testpre
++	if a.Testpre > 0 && handler.reverse == nil {
++		handler.prePool = newSafePreconnectPool()
++	}
+@@ -136,3 +130,3 @@
+-	if h.preConns != nil {
+-		close(h.preConns)
+-	}
++	if h.prePool != nil {
++		h.prePool.close()
++	}
+@@ -157,31 +151,3 @@
+-	if h.testpre > 0 && h.reverse == nil {
+-		h.initpre.Do(func() {
+-			h.preConns = make(chan *ConnExpire)
+-			for range h.testpre { // TODO: randomize
+-				go func() {
+-					defer func() { recover() }()
+-					ctx := xctx.ContextWithID(context.Background(), session.NewID())
+-					for {
+-						conn, err := dialer.Dial(ctx, rec.Destination)
+-						if err != nil {
+-							errors.LogWarningInner(ctx, err, "pre-connect failed")
+-							continue
+-						}
+-						h.preConns <- &ConnExpire{Conn: conn, Expire: time.Now().Add(time.Minute * 2)} // TODO: customize & randomize
+-						time.Sleep(time.Millisecond * 200)                                             // TODO: customize & randomize
+-					}
+-				}()
+-			}
+-		})
+-		for {
+-			connTime := <-h.preConns
+-			if connTime == nil {
+-				return errors.New("closed handler")
+-			}
+-			if time.Now().Before(connTime.Expire) {
+-				conn = connTime.Conn
+-				break
+-			}
+-			connTime.Conn.Close()
+-		}
+-	}
++	if h.prePool != nil {
++		conn = h.prePool.take()
++	}
+@@ -201,3 +167,9 @@
+-	defer conn.Close()
+-
+-	iConn :=
++	defer conn.Close()
++	if h.prePool != nil {
++		// A normal dial always takes precedence over speculative work. Never wait for a pool entry.
++		h.prePool.fill(func(ctx context.Context) (stat.Connection, error) {
++			return dialer.Dial(xctx.ContextWithID(ctx, session.NewID()), rec.Destination)
++		})
++	}
++
++	iConn :=
+diff --git a/proxy/vless/outbound/safe_preconnect.go b/proxy/vless/outbound/safe_preconnect.go
+new file mode 100644
+--- /dev/null
++++ b/proxy/vless/outbound/safe_preconnect.go
+@@ -0,0 +1,112 @@
++package outbound
++
++import (
++	"context"
++	"sync"
++	"time"
++
++	"github.com/xtls/xray-core/transport/internet/stat"
++)
++
++// Single-use speculative transport, not an application-data cache.
++// At most one ready or in-flight connection per outbound. Misses never wait.
++// Refill only after a foreground dial succeeds; no idle refill/retry loop.
++const safePreconnectTTL = 750 * time.Millisecond
++const safePreconnectDialTimeout = 3 * time.Second
++
++type safePreconnectPool struct {
++	mu sync.Mutex
++	ctx context.Context
++	cancel context.CancelFunc
++	conn stat.Connection
++	expires time.Time
++	timer *time.Timer
++	generation uint64
++	busy bool
++	closed bool
++}
++
++func newSafePreconnectPool() *safePreconnectPool {
++	ctx, cancel := context.WithCancel(context.Background())
++	return &safePreconnectPool{ctx: ctx, cancel: cancel}
++}
++
++// detach requires the lock and transfers ownership to the caller.
++func (p *safePreconnectPool) detach() stat.Connection {
++	c := p.conn
++	p.conn = nil
++	p.generation++
++	if p.timer != nil {
++		p.timer.Stop()
++		p.timer = nil
++	}
++	return c
++}
++
++func (p *safePreconnectPool) take() stat.Connection {
++	p.mu.Lock()
++	if p.closed || p.conn == nil {
++		p.mu.Unlock()
++		return nil
++	}
++	valid := time.Now().Before(p.expires)
++	c := p.detach()
++	p.mu.Unlock()
++	if !valid {
++		c.Close()
++		return nil
++	}
++	return c
++}
++
++func (p *safePreconnectPool) fill(dial func(context.Context) (stat.Connection, error)) {
++	p.mu.Lock()
++	if p.closed || p.busy || p.conn != nil {
++		p.mu.Unlock()
++		return
++	}
++	p.busy = true
++	p.mu.Unlock()
++
++	go func() {
++		ctx, cancel := context.WithTimeout(p.ctx, safePreconnectDialTimeout)
++		c, err := dial(ctx)
++		ok := err == nil && ctx.Err() == nil && c != nil
++		cancel()
++		p.mu.Lock()
++		p.busy = false
++		if !ok || p.closed {
++			p.mu.Unlock()
++			if c != nil {
++				c.Close()
++			}
++			return
++		}
++		p.conn = c
++		p.expires = time.Now().Add(safePreconnectTTL)
++		p.generation++
++		gen := p.generation
++		p.timer = time.AfterFunc(safePreconnectTTL, func() {
++			p.mu.Lock()
++			if p.generation != gen || p.conn == nil {
++				p.mu.Unlock()
++				return
++			}
++			expired := p.detach()
++			p.mu.Unlock()
++			expired.Close()
++		})
++		p.mu.Unlock()
++	}()
++}
++
++func (p *safePreconnectPool) close() {
++	p.mu.Lock()
++	p.closed = true
++	c := p.detach()
++	p.mu.Unlock()
++	p.cancel()
++	if c != nil {
++		c.Close()
++	}
++}
+diff --git a/proxy/vless/outbound/safe_preconnect_test.go b/proxy/vless/outbound/safe_preconnect_test.go
+new file mode 100644
+--- /dev/null
++++ b/proxy/vless/outbound/safe_preconnect_test.go
+@@ -0,0 +1,65 @@
++package outbound
++
++import (
++	"context"
++	"net"
++	"testing"
++	"time"
++
++	"github.com/xtls/xray-core/transport/internet/stat"
++)
++
++func TestSafePreconnectMissDoesNotWait(t *testing.T) {
++	p := newSafePreconnectPool()
++	defer p.close()
++	entered := make(chan struct{})
++	finished := make(chan struct{})
++	p.fill(func(ctx context.Context) (stat.Connection, error) {
++		close(entered)
++		<-ctx.Done()
++		close(finished)
++		return nil, ctx.Err()
++	})
++	<-entered
++	got := make(chan stat.Connection, 1)
++	go func() { got <- p.take() }()
++	select {
++	case c := <-got:
++		if c != nil { t.Fatal("empty pool returned a connection") }
++	case <-time.After(time.Second):
++		t.Fatal("pool miss blocked")
++	}
++	p.close()
++	select {
++	case <-finished:
++	case <-time.After(time.Second):
++		t.Fatal("close did not cancel pending dial")
++	}
++}
++
++func TestSafePreconnectSingleUse(t *testing.T) {
++	p := newSafePreconnectPool()
++	defer p.close()
++	a, b := net.Pipe()
++	defer b.Close()
++	p.mu.Lock()
++	p.conn = a
++	p.expires = time.Now().Add(time.Second)
++	p.mu.Unlock()
++	if p.take() != a { t.Fatal("ready connection not transferred") }
++	if p.take() != nil { t.Fatal("connection reused") }
++	a.Close()
++}
++
++func TestSafePreconnectExpired(t *testing.T) {
++	p := newSafePreconnectPool()
++	defer p.close()
++	a, b := net.Pipe()
++	defer b.Close()
++	p.mu.Lock()
++	p.conn = a
++	p.expires = time.Now().Add(-time.Second)
++	p.mu.Unlock()
++	if p.take() != nil { t.Fatal("expired connection returned") }
++	if _, err := a.Write([]byte{1}); err == nil { t.Fatal("expired connection left open") }
++}
