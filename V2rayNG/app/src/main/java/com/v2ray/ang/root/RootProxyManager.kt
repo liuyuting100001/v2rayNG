@@ -136,8 +136,8 @@ object RootProxyManager {
     private fun teardown(context: Context, keepPrivacy: Boolean = false, fastCheck: Boolean = false): Boolean {
         val script = buildTeardown(context, keepPrivacy, fastCheck)
         if (RootShell.runScript(context, "teardown_rules.sh", script, timeoutSeconds = 12).success) return true
-        LogUtil.w(AppConfig.TAG, "RootProxyManager: cleanup incomplete; retrying owned rules")
-        return RootShell.runScript(context, "teardown_rules.sh", buildTeardown(context, keepPrivacy, fastCheck = true), timeoutSeconds = 12).success
+        LogUtil.w(AppConfig.TAG, "RootProxyManager: cleanup incomplete; retrying exact owned rules without restore batching")
+        return RootShell.runScript(context, "teardown_rules.sh", buildTeardown(context, keepPrivacy, fastCheck = false, allowBatch = false), timeoutSeconds = 12).success
     }
 
     // --------------------------------------------------------------- TUN2SOCKS
@@ -675,7 +675,7 @@ object RootProxyManager {
 
     // ---------------------------------------------------------------- teardown
 
-    private fun buildTeardown(context: Context, keepPrivacy: Boolean, fastCheck: Boolean): String {
+    private fun buildTeardown(context: Context, keepPrivacy: Boolean, fastCheck: Boolean, allowBatch: Boolean = true): String {
         val runDir = File(context.filesDir, AppConfig.ROOT_RUNTIME_DIR)
         val pidFile = File(runDir, "tun2socks.pid").absolutePath
         val oomGuardPid = File(runDir, "oomguard.pid").absolutePath
@@ -695,7 +695,7 @@ object RootProxyManager {
             appendLine("phase firewall")
             append(RootCleanupPolicy.removeOwnedFirewall(TUN, CHAIN, AppConfig.ROOT_V6_CHAIN,
                 AppConfig.ROOT_DNS_OUT_CHAIN, AppConfig.ROOT_DNS_CHAIN, AppConfig.ROOT_FWD_CHAIN,
-                AppConfig.ROOT_V6_FWD_CHAIN, AppConfig.ROOT_V6_PRE_CHAIN))
+                AppConfig.ROOT_V6_FWD_CHAIN, AppConfig.ROOT_V6_PRE_CHAIN, allowBatch = allowBatch))
             // routing rule + table
             appendLine("phase routing")
             appendLine("echo 'ROOT_STAGE: cleanup routing'")

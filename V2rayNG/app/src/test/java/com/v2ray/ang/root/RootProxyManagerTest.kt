@@ -236,4 +236,12 @@ class RootProxyManagerTest {
         assertTrue(cleanup.contains("remove_owned_chain ip6tables filter OUTPUT CORE_DNS_OUT"))
         assertTrue(cleanup.contains("remove_owned_chain ip6tables nat OUTPUT CORE_DNS_OUT"))
     }
+    @Test
+    fun `cleanup retry can bypass restore batching without flushing global chains`() {
+        val script = RootCleanupPolicy.removeOwnedFirewall("utun7788", "CORE_FILTER", "CORE6_FILTER",
+            "CORE_DNS_OUT", "CORE_DNS", "CORE_FWD", "CORE6_FWD", "CORE6_PRE", allowBatch = false)
+        assertTrue(script.contains("V2NG_CLEANUP_BATCH=0"))
+        assertTrue(script.contains("remove_owned_chain iptables mangle OUTPUT CORE_FILTER"))
+        assertFalse(script.contains("-F OUTPUT"))
+    }
 }

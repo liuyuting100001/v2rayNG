@@ -60,7 +60,8 @@ if [ "${'$'}cleanup_failed" -eq 0 ]; then rm -f "${'$'}HEV_PIDFILE"; fi
     /** Read each table once; remove only known chain definitions and their exact jumps. */
     fun removeOwnedFirewall(tun: String, ipv4Mangle: String, ipv6Blackhole: String,
                             dnsOut: String, tetherDns: String, tetherForward: String,
-                            v6Forward: String, v6Prerouting: String): String = buildString {
+                            v6Forward: String, v6Prerouting: String, allowBatch: Boolean = true): String = buildString {
+        appendLine("V2NG_CLEANUP_BATCH=" + if (allowBatch) "1" else "0")
         appendLine("""
 owned_batch=""
 flush_owned_batch() {
@@ -83,7 +84,7 @@ remove_owned_chain() {
     fw="${'$'}1"; table="${'$'}2"; parent="${'$'}3"; chain="${'$'}4"
     if ! printf "%s\n" "${'$'}snapshot" | grep -Fxq -- "-N ${'$'}chain"; then return 0; fi
     count=${'$'}(printf "%s\n" "${'$'}snapshot" | grep -Fxc -- "-A ${'$'}parent -j ${'$'}chain")
-    if command -v "${'$'}{fw}-restore" >/dev/null 2>&1; then
+    if [ "${'$'}V2NG_CLEANUP_BATCH" = 1 ] && command -v "${'$'}{fw}-restore" >/dev/null 2>&1; then
         while [ "${'$'}count" -gt 0 ]; do
             owned_batch="${'$'}owned_batch
 -D ${'$'}parent -j ${'$'}chain"
