@@ -103,7 +103,7 @@ diff --git a/proxy/vless/outbound/safe_preconnect.go b/proxy/vless/outbound/safe
 new file mode 100644
 --- /dev/null
 +++ b/proxy/vless/outbound/safe_preconnect.go
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,113 @@
 +package outbound
 +
 +import (
@@ -183,7 +183,8 @@ new file mode 100644
 +		p.busy = false
 +		if !ok || p.closed {
 +			p.mu.Unlock()
-+			if c != nil {
++			// Xray can wrap a nil failed dial in CounterConnection.
++			if stat.TryUnwrapStatsConn(c) != nil {
 +				c.Close()
 +			}
 +			return
@@ -220,7 +221,7 @@ diff --git a/proxy/vless/outbound/safe_preconnect_test.go b/proxy/vless/outbound
 new file mode 100644
 --- /dev/null
 +++ b/proxy/vless/outbound/safe_preconnect_test.go
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,84 @@
 +package outbound
 +
 +import (
@@ -285,4 +286,23 @@ new file mode 100644
 +	p.mu.Unlock()
 +	if p.take() != nil { t.Fatal("expired connection returned") }
 +	if _, err := a.Write([]byte{1}); err == nil { t.Fatal("expired connection left open") }
++}
++func TestSafePreconnectFailedDialWithEmptyCounter(t *testing.T) {
++	p := newSafePreconnectPool()
++	defer p.close()
++	p.fill(func(ctx context.Context) (stat.Connection, error) {
++		return &stat.CounterConnection{}, context.DeadlineExceeded
++	})
++	deadline := time.Now().Add(time.Second)
++	for time.Now().Before(deadline) {
++		p.mu.Lock()
++		busy := p.busy
++		p.mu.Unlock()
++		if !busy {
++			if p.take() != nil { t.Fatal("failed dial was published") }
++			return
++		}
++		time.Sleep(time.Millisecond)
++	}
++	t.Fatal("failed dial did not release pool")
 +}
