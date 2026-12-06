@@ -55,4 +55,28 @@ class ManagedDnsPolicyTest {
         org.junit.jupiter.api.Assertions.assertEquals(listOf("https://8.8.8.8/dns-query", "https://1.1.1.1/dns-query"),
             ManagedDnsPolicy.encryptedResolvers())
     }
+
+    @Test
+    fun rootGuardChangesOnlyUnrestrictedDirectDefaults() {
+        val default = com.v2ray.ang.dto.V2rayConfig.RoutingBean.RulesBean(
+            port = "0-65535", outboundTag = "direct")
+        CoreConfigManager.protectRootDefaultRoute(default, null)
+        assertEquals("proxy", default.outboundTag)
+        val balanced = default.copy(outboundTag = "direct")
+        CoreConfigManager.protectRootDefaultRoute(balanced, "test-balancer")
+        assertNull(balanced.outboundTag)
+        assertEquals("test-balancer", balanced.balancerTag)
+        val explicit = listOf(
+            default.copy(outboundTag = "direct", domain = listOf("geosite:cn")),
+            default.copy(outboundTag = "direct", ip = listOf("geoip:cn")),
+            default.copy(outboundTag = "direct", ip = listOf("geoip:private")),
+            default.copy(outboundTag = "direct", port = "443"),
+            default.copy(outboundTag = "direct", process = listOf("10420")),
+            default.copy(outboundTag = "direct", network = "udp")
+        )
+        explicit.forEach { rule ->
+            CoreConfigManager.protectRootDefaultRoute(rule, null)
+            assertEquals("direct", rule.outboundTag)
+        }
+    }
 }
