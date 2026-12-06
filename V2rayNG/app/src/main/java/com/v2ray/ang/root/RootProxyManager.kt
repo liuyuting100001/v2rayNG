@@ -97,6 +97,10 @@ object RootProxyManager {
             teardown(context, keepPrivacy)
             return false
         }
+        if (result.output.lineSequence().any { it.trim() == "ROOT_NOTICE: ipv6_dns_relay_unavailable" }) {
+            LogUtil.w(AppConfig.TAG, "RootProxyManager: IPv6 NAT unavailable; local IPv6 DNS is not intercepted")
+            RootShell.recordTiming(context, "ipv6-dns-relay-unavailable", 0, 1)
+        }
         return true
     }
 
@@ -258,18 +262,26 @@ object RootProxyManager {
                     // fall back to v4-through-proxy, matching what a v4-only VpnService does.
                     append(batchOwnedChain(buildV6Blackhole(appUid, perAppEnabled, bypassApps, selectedUids, carrierInterfaces), "ip6tables", "filter", AppConfig.ROOT_V6_CHAIN))
                     if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)) {
-                        appendLine("echo 'ROOT_STAGE: IPv6 DNS relay'")
-                        // Verify that the generated core has bound both local transports before
-                        // redirecting the system resolver. Unsupported kernels fail startup
-                        // rather than silently claiming that plaintext DNS is protected.
-                        val relayPort = RootPrivacyPolicy.IPV6_DNS_RELAY_PORT
-                        appendLine("ss -lnt | grep -Eq '(^|[[:space:]])(\\[::1\\]|::1):$relayPort([[:space:]]|$)' || exit 1")
-                        appendLine("ss -lnu | grep -Eq '(^|[[:space:]])(\\[::1\\]|::1):$relayPort([[:space:]]|$)' || exit 1")
-                        for (table in listOf("nat", "filter")) {
-                            append(batchOwnedChain(buildV6DnsPolicy(table, appUid, perAppEnabled,
-                                bypassApps, selectedUids, lanShare, carrierInterfaces),
-                                "ip6tables", table, AppConfig.ROOT_DNS_OUT_CHAIN, first = true))
-                        }
+                        // Probe the actual kernel table, not merely the restore binary.
+                        // A missing IPv6 NAT table is common on stock Android kernels.
+                        // Do not install the DNS reject chain alone: IPv6 may be the
+                        // only resolver advertised by the network.
+                        appendLine("if ip6tables -w 1 -t nat -S OUTPUT >/dev/null 2>&1; then")
+                            appendLine("echo 'ROOT_STAGE: IPv6 DNS relay'")
+                            // Verify that the generated core has bound both local transports before
+                            // redirecting the system resolver. Unsupported kernels fail startup
+                            // rather than silently claiming that plaintext DNS is protected.
+                            val relayPort = RootPrivacyPolicy.IPV6_DNS_RELAY_PORT
+                            appendLine("ss -lnt | grep -Eq '(^|[[:space:]])(\\[::1\\]|::1):$relayPort([[:space:]]|$)' || exit 1")
+                            appendLine("ss -lnu | grep -Eq '(^|[[:space:]])(\\[::1\\]|::1):$relayPort([[:space:]]|$)' || exit 1")
+                            for (table in listOf("nat", "filter")) {
+                                append(batchOwnedChain(buildV6DnsPolicy(table, appUid, perAppEnabled,
+                                    bypassApps, selectedUids, lanShare, carrierInterfaces),
+                                    "ip6tables", table, AppConfig.ROOT_DNS_OUT_CHAIN, first = true))
+                            }
+                        appendLine("else")
+                        appendLine("echo 'ROOT_NOTICE: ipv6_dns_relay_unavailable'")
+                        appendLine("fi")
                     }
                 }
                 if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) {
