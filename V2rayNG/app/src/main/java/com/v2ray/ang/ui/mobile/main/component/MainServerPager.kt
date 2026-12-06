@@ -242,7 +242,8 @@ private fun ServerListPage(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScrollbar(gridState),
-            contentPadding = contentPadding
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             itemsIndexed(items = rows, key = { _, item -> item.guid }) { _, row ->
                 val content: @Composable () -> Unit = {
@@ -411,8 +412,8 @@ private fun ServerListItem(
         shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
         colors = ListItemDefaults.segmentedColors(
             containerColor = scheme.surfaceContainerLow,
-            selectedContainerColor = scheme.primaryContainer,
-            selectedContentColor = scheme.onPrimaryContainer
+            selectedContainerColor = scheme.secondaryContainer,
+            selectedContentColor = scheme.onSecondaryContainer
         )
     ) {
         Column(Modifier.fillMaxWidth(),
@@ -440,7 +441,7 @@ private fun ServerListItem(
                     }
                 }
             }
-            Text(row.statistics, style = MaterialTheme.typography.bodyMedium,
+            Text(row.statistics, style = MaterialTheme.typography.bodyMedium, color = if (isSelected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -456,11 +457,11 @@ private fun ServerListItem(
                 }
                 Text(row.typeDescription, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(testResult, style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                Text(testResult, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
                     color = when {
                         row.testDelayMillis < 0L -> scheme.error
-                        isSelected -> scheme.onPrimaryContainer
+                        isSelected -> scheme.onSecondaryContainer
                         else -> scheme.primary
                     },
                     maxLines = 1, overflow = TextOverflow.Ellipsis)

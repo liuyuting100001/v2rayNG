@@ -239,7 +239,7 @@ fun SettingsScreen(
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
         Column(
-            modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()
+            modifier = Modifier.widthIn(max = 840.dp).fillMaxWidth()
                 .verticalScroll(scrollState).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -262,7 +262,7 @@ fun SettingsScreen(
                     )
                 )
                 overviewGroups.forEachIndexed { groupIndex, group ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         group.forEachIndexed { index, (key, description, icon) ->
                             val title = if (key == "privacy") R.string.local_privacy_policy_title
                                 else categories.first { it.first == key }.second
@@ -273,7 +273,7 @@ fun SettingsScreen(
                     }
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (selectedCategory == "uiSettingsExpanded") {
                 SettingsSwitchItem(
                     segmentIndex = 0,

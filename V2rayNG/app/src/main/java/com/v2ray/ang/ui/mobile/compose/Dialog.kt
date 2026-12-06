@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.foundation.background
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -74,7 +76,7 @@ fun ConfirmDialog(
             )
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = { onConfirm(); onDismiss() },
                 modifier = Modifier.focusRequester(confirmFocusRequester)
             ) {
@@ -94,7 +96,7 @@ fun ConfirmDialog(
             }
         },
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
     )
 }
 
@@ -156,8 +158,10 @@ fun InputDialog(
                         shape = MaterialTheme.shapes.medium,
                         visualTransformation = field.visualTransformation,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = Color.Transparent,
                             cursorColor = MaterialTheme.colorScheme.secondary,
                             selectionColors = TextSelectionColors(
                                 handleColor = MaterialTheme.colorScheme.secondary,
@@ -170,13 +174,13 @@ fun InputDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(confirmText) }
+            Button(onClick = onConfirm) { Text(confirmText) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(dismissText) }
         },
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
     )
 }
 
@@ -201,7 +205,7 @@ fun QRCodeDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
         },
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
     )
 }
 
@@ -231,6 +235,7 @@ fun <T> SelectListDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(MaterialTheme.shapes.medium)
+                            .background(if (showRadio && isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                             .then(
                                 if (showRadio) Modifier.selectable(
                                     selected = isSelected,
@@ -238,7 +243,7 @@ fun <T> SelectListDialog(
                                     role = Role.RadioButton
                                 ) else Modifier.clickable { onSelected(option) }
                             )
-                            .padding(vertical = 12.dp, horizontal = 4.dp),
+                            .padding(vertical = 8.dp, horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (showRadio) {
@@ -264,6 +269,6 @@ fun <T> SelectListDialog(
             }
         },
         shape = MaterialTheme.shapes.extraLarge,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        containerColor = MaterialTheme.colorScheme.surfaceContainer
     )
 }

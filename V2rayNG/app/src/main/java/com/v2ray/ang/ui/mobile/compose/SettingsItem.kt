@@ -38,7 +38,7 @@ fun PreferenceGroupHeader(title: String, modifier: Modifier = Modifier) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)
@@ -62,7 +62,7 @@ fun CollapsiblePreferenceGroupHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
         )
         Icon(
@@ -101,10 +101,10 @@ private fun SettingsItemRow(
         selectedContentColor = scheme.onSurface
     )
     val supporting: (@Composable () -> Unit)? = description?.takeIf { it.isNotEmpty() }?.let { summary ->
-        { Text(summary, style = MaterialTheme.typography.bodyMedium) }
+        { Text(summary, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }
     }
     val leading: (@Composable () -> Unit)? = icon?.let { painter ->
-        { Icon(painter = painter, contentDescription = null) }
+        { Icon(painter = painter, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(24.dp)) }
     }
     if (checked != null && onCheckedChange != null) {
         SegmentedListItem(

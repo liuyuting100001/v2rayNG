@@ -29,7 +29,7 @@ fun MainTopBar(
 ) {
     var sheet by rememberSaveable { mutableStateOf(0) }
     AppTopBar(
-        title = stringResource(R.string.title_server),
+        title = stringResource(R.string.app_name),
         onBackClick = {},
         isLoading = isLoading,
         isSearchActive = showSearch,
@@ -51,7 +51,7 @@ fun MainTopBar(
             FilledIconButton(onClick = { sheet = 1 }, shapes = IconButtonDefaults.shapes()) {
                 Icon(painterResource(R.drawable.ic_add_24dp), stringResource(R.string.acc_add))
             }
-            FilledTonalIconButton(onClick = { sheet = 2 }, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = { sheet = 2 }, shapes = IconButtonDefaults.shapes()) {
                 Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
             }
         }
@@ -61,7 +61,7 @@ fun MainTopBar(
         ModalBottomSheet(
             onDismissRequest = { sheet = 0 },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Text(stringResource(if (import) R.string.local_menu_add_title else R.string.local_menu_actions_title),
                 style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
@@ -97,7 +97,7 @@ fun MainTopBar(
 @Composable
 private fun MenuSectionTitle(label: Int) {
     Text(stringResource(label), style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp))
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

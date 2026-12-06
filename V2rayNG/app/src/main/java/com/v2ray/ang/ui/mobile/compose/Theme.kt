@@ -5,6 +5,8 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -113,9 +115,9 @@ private val DarkColor = darkColorScheme(
 
 // Semantic Colors
 val colorPing = Color(0xFF009966) // Green
-val colorPingRed = Color(0xFFFF0099) // Pink Red
-val colorConfigType = Color(0xFFf97910) // Orange
-val colorFabActive = Color(0xFFf97910) // Orange
+val colorPingRed = Color(0xFFFFB4AB) // Muted error
+val colorConfigType = Color(0xFFADC8FF) // Muted accent
+val colorFabActive = Color(0xFFADC8FF) // Muted accent
 val colorFabInactiveLight = Color(0xFF9C9C9C) // Gray
 val colorFabInactiveDark = Color(0xFF646464) // Dark Gray
 val dividerColorLight = Color(0xFFE0E0E0) // Light Gray
@@ -211,8 +213,8 @@ fun AppTheme(
                 outline = Color(0xFF858585),
                 outlineVariant = Color(0xFF303030),
                 surfaceContainerLowest = Color.Black,
-                surfaceContainerLow = Color(0xFF121212),
-                surfaceContainer = Color(0xFF171717),
+                surfaceContainerLow = Color(0xFF141414),
+                surfaceContainer = Color(0xFF1A1A1A),
                 surfaceContainerHigh = Color(0xFF1E1E1E),
                 surfaceContainerHighest = Color(0xFF262626),
                 surfaceTint = Color.Transparent,
@@ -237,7 +239,12 @@ fun AppTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
-            shapes = Shapes(extraSmall = RoundedCornerShape(4.dp), small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(12.dp), large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(28.dp))
+            typography = remember { Typography().let { base -> base.copy(
+                titleLarge = base.titleLarge.copy(fontWeight = FontWeight.Medium),
+                titleMedium = base.titleMedium.copy(fontWeight = FontWeight.Medium),
+                headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.Medium)
+            ) } },
+            shapes = Shapes(extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(32.dp))
         ) {
             Box(modifier = Modifier.fillMaxSize().background(colorScheme.background)) {
                 AppNotificationBridge()

@@ -34,8 +34,8 @@ internal fun SettingsOverviewRow(
     onClick: () -> Unit
 ) {
     val c = MaterialTheme.colorScheme
-    val iconBackground = c.secondaryContainer
-    val iconForeground = c.onSecondaryContainer
+    val iconBackground = c.surfaceContainerHigh
+    val iconForeground = c.onSurfaceVariant
     // Native expressive component manages press/focus/shape transitions itself.
     val count = if (first && last) 1 else if (first || last) 2 else 3
     val index = if (first) 0 else if (last) count - 1 else 1
@@ -48,7 +48,7 @@ internal fun SettingsOverviewRow(
             { Text(summary, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant) }
         },
             leadingContent = {
-                Surface(shape = CircleShape, color = iconBackground, modifier = Modifier.size(42.dp)) {
+                Surface(shape = MaterialTheme.shapes.medium, color = iconBackground, modifier = Modifier.size(44.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(painterResource(iconRes), contentDescription = null, tint = iconForeground, modifier = Modifier.size(24.dp))
                     }
@@ -59,6 +59,6 @@ internal fun SettingsOverviewRow(
                 tint = c.onSurfaceVariant, modifier = Modifier.size(20.dp).rotate(-90f))
         }
     ) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.bodyLarge)
     }
 }

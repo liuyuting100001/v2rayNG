@@ -39,14 +39,14 @@ fun MainBottomBar(
             testResult.country?.takeIf { it.isNotBlank() }).joinToString(" · ")
     } else displayText.lineSequence().drop(1).firstOrNull().orEmpty()
     Surface(
-        modifier = modifier.widthIn(max = 560.dp).fillMaxWidth()
+        modifier = modifier.widthIn(max = 720.dp).fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = MaterialTheme.shapes.large,
-        color = Color.Transparent
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 4.dp),
+            modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -54,11 +54,14 @@ fun MainBottomBar(
                 onClick = { if (testResult != null) showDetails = true else onAction(MainAction.TestCurrentServer) },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow
+                color = Color.Transparent
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center) {
-                    Text(title, style = MaterialTheme.typography.titleMedium,
+                Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(shape = CircleShape, color = if (isRunning) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline, modifier = Modifier.size(8.dp)) {}
+                    Text(title, style = MaterialTheme.typography.titleLarge,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     if (detail.isNotEmpty()) {
                         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -68,7 +71,7 @@ fun MainBottomBar(
             FilledIconToggleButton(
                 checked = isRunning,
                 onCheckedChange = { onAction(MainAction.ToggleService) },
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(64.dp),
                 shapes = IconButtonDefaults.toggleableShapes(
                     shape = CircleShape,
                     pressedShape = MaterialTheme.shapes.small,
@@ -77,8 +80,8 @@ fun MainBottomBar(
                 colors = IconButtonDefaults.filledIconToggleButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    checkedContainerColor = MaterialTheme.colorScheme.primary,
-                    checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                    checkedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    checkedContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
             ) {
                 Icon(painterResource(if (isRunning) R.drawable.ic_stop_24dp else R.drawable.ic_play_24dp),

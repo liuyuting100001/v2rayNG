@@ -81,7 +81,7 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(104.dp)
+                    .height(96.dp)
                 , color = MaterialTheme.colorScheme.surface
             ) {
                 Row(
@@ -104,14 +104,14 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
                     )
                     Text(
                         text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 primaryDrawerItems.forEachIndexed { index, item ->
                     SettingsOverviewRow(
@@ -139,7 +139,7 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
             val secondaryItems = drawerItems.drop(primaryDrawerItems.size)
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 secondaryItems.forEachIndexed { index, item ->
                     SettingsOverviewRow(
