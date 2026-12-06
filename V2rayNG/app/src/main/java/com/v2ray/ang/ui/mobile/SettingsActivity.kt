@@ -37,7 +37,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.AppConfig
-import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.AppConfig.VPN
 import com.v2ray.ang.R
@@ -123,7 +122,6 @@ fun SettingsScreen(
     var vpnMtu by rememberMmkvString(AppConfig.PREF_VPN_MTU, "")
 
     var mux by rememberMmkvBool(AppConfig.PREF_MUX_ENABLED, false)
-    var preconnect by rememberMmkvBool(AppConfig.PREF_SAFE_PRECONNECT, true)
     var muxConcurrency by rememberMmkvString(AppConfig.PREF_MUX_CONCURRENCY, "8")
     var muxXudpConcurrency by rememberMmkvString(AppConfig.PREF_MUX_XUDP_CONCURRENCY, AppConfig.DEFAULT_MUX_XUDP_CONCURRENCY)
     var muxXudpQuic by rememberMmkvString(AppConfig.PREF_MUX_XUDP_QUIC, "reject")
@@ -472,36 +470,23 @@ fun SettingsScreen(
             if (selectedCategory == "coreSettingsExpanded") {
                 SettingsSwitchItem(
                     segmentIndex = 0,
-                    segmentCount = 19,
-                    title = stringResource(R.string.local_privacy_preconnect),
-                    summary = stringResource(if (BuildConfig.LOCAL_SAFE_PRECONNECT)
-                        R.string.local_privacy_preconnect_help else R.string.local_privacy_preconnect_unavailable),
-                    checked = BuildConfig.LOCAL_SAFE_PRECONNECT && preconnect,
-                    enabled = BuildConfig.LOCAL_SAFE_PRECONNECT,
-                    onCheckedChange = {
-                        preconnect = it
-                        LauncherManager.restartService(context.applicationContext)
-                    }
-                )
-                SettingsSwitchItem(
-                    segmentIndex = 1,
-                    segmentCount = 19,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_sniffing_enabled),
                     summary = stringResource(R.string.summary_pref_sniffing_enabled),
                     checked = sniffingEnabled,
                     onCheckedChange = { sniffingEnabled = it }
                 )
                 SettingsSwitchItem(
-                    segmentIndex = 2,
-                    segmentCount = 19,
+                    segmentIndex = 1,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_route_only_enabled),
                     summary = stringResource(R.string.summary_pref_route_only_enabled),
                     checked = routeOnlyEnabled,
                     onCheckedChange = { routeOnlyEnabled = it }
                 )
                 SettingsSwitchItem(
-                    segmentIndex = 3,
-                    segmentCount = 19,
+                    segmentIndex = 2,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_enable_local_proxy),
                     summary = stringResource(R.string.summary_pref_enable_local_proxy),
                     checked = enableLocalProxy,
@@ -516,8 +501,8 @@ fun SettingsScreen(
                     }
                 )
                 SettingsSwitchItem(
-                    segmentIndex = 4,
-                    segmentCount = 19,
+                    segmentIndex = 3,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_proxy_sharing_enabled),
                     summary = stringResource(R.string.summary_pref_proxy_sharing_enabled),
                     checked = proxySharing,
@@ -525,8 +510,8 @@ fun SettingsScreen(
                     onCheckedChange = { proxySharing = it }
                 )
                 SettingsSwitchItem(
-                    segmentIndex = 5,
-                    segmentCount = 19,
+                    segmentIndex = 4,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_dynamic_socks_port),
                     summary = stringResource(R.string.summary_pref_dynamic_socks_port),
                     checked = dynamicSocksPort,
@@ -534,8 +519,8 @@ fun SettingsScreen(
                     onCheckedChange = { dynamicSocksPort = it }
                 )
                 SettingsEditItem(
-                    segmentIndex = 6,
-                    segmentCount = 19,
+                    segmentIndex = 5,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_socks_port),
                     value = socksPort,
                     enabled = effectiveLocalProxy && !dynamicSocksPort,
@@ -543,16 +528,16 @@ fun SettingsScreen(
                     onValueChanged = { socksPort = it }
                 )
                 SettingsEditItem(
-                    segmentIndex = 7,
-                    segmentCount = 19,
+                    segmentIndex = 6,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_socks_username),
                     value = socksUsername,
                     enabled = effectiveLocalProxy,
                     onValueChanged = { socksUsername = it }
                 )
                 SettingsEditItem(
-                    segmentIndex = 8,
-                    segmentCount = 19,
+                    segmentIndex = 7,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_socks_password),
                     value = socksPassword,
                     enabled = effectiveLocalProxy,
@@ -560,8 +545,8 @@ fun SettingsScreen(
                     onValueChanged = { socksPassword = it }
                 )
                 SettingsSwitchItem(
-                    segmentIndex = 9,
-                    segmentCount = 19,
+                    segmentIndex = 8,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_socks_enable_udp),
                     summary = stringResource(R.string.summary_pref_socks_enable_udp),
                     checked = socksEnableUdp,
@@ -569,53 +554,53 @@ fun SettingsScreen(
                     onCheckedChange = { socksEnableUdp = it }
                 )
                 SettingsEditItem(
-                    segmentIndex = 10,
-                    segmentCount = 19,
+                    segmentIndex = 9,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_remote_dns),
                     value = remoteDns,
                     onValueChanged = { remoteDns = it }
                 )
                 SettingsEditItem(
-                    segmentIndex = 11,
-                    segmentCount = 19,
+                    segmentIndex = 10,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_domestic_dns),
                     value = domesticDns,
                     onValueChanged = { domesticDns = it }
                 )
                 SettingsSwitchItem(
-                    segmentIndex = 12,
-                    segmentCount = 19,
+                    segmentIndex = 11,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_dns_parallel_query),
                     summary = stringResource(R.string.summary_dns_parallel_query),
                     checked = dnsParallelQuery,
                     onCheckedChange = { dnsParallelQuery = it }
                 )
                 SettingsSwitchItem(
-                    segmentIndex = 13,
-                    segmentCount = 19,
+                    segmentIndex = 12,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_dns_serve_stale),
                     summary = stringResource(R.string.summary_dns_serve_stale),
                     checked = dnsServeStale,
                     onCheckedChange = { dnsServeStale = it }
                 )
                 SettingsSwitchItem(
-                    segmentIndex = 14,
-                    segmentCount = 19,
+                    segmentIndex = 13,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_dns_validate_region),
                     summary = stringResource(R.string.summary_pref_dns_validate_region),
                     checked = validateRegion,
                     onCheckedChange = { validateRegion = it }
                 )
                 SettingsEditItem(
-                    segmentIndex = 15,
-                    segmentCount = 19,
+                    segmentIndex = 14,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_dns_hosts),
                     value = dnsHosts,
                     onValueChanged = { dnsHosts = it }
                 )
                 SettingsListItem(
-                    segmentIndex = 16,
-                    segmentCount = 19,
+                    segmentIndex = 15,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_core_loglevel),
                     entries = coreLogLevelEntries,
                     values = coreLogLevelValues,
@@ -623,8 +608,8 @@ fun SettingsScreen(
                     onSelected = { coreLogLevel = it }
                 )
                 SettingsListItem(
-                    segmentIndex = 17,
-                    segmentCount = 19,
+                    segmentIndex = 16,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_outbound_domain_resolve_method),
                     entries = outboundResolveEntries,
                     values = outboundResolveValues,
@@ -632,8 +617,8 @@ fun SettingsScreen(
                     onSelected = { outboundResolveMethod = it }
                 )
                 SettingsEditItem(
-                    segmentIndex = 18,
-                    segmentCount = 19,
+                    segmentIndex = 17,
+                    segmentCount = 18,
                     title = stringResource(R.string.title_pref_hysteria_port_hopping_interval),
                     value = hysteriaPortHoppingInterval,
                     onValueChanged = { hysteriaPortHoppingInterval = it }
