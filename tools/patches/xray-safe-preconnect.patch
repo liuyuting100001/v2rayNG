@@ -1,9 +1,15 @@
 diff --git a/proxy/vless/outbound/outbound.go b/proxy/vless/outbound/outbound.go
 --- a/proxy/vless/outbound/outbound.go
 +++ b/proxy/vless/outbound/outbound.go
-@@ -9,1 +9,0 @@
+@@ -7,5 +7,4 @@
+ 	"encoding/base64"
+ 	"strings"
 -	"sync"
-@@ -57,9 +56,2 @@
+ 	"time"
+ 
+@@ -55,13 +54,6 @@
+ 	reverse       *Reverse
+ 
 -	testpre  uint32
 -	initpre  sync.Once
 -	preConns chan *ConnExpire
@@ -15,19 +21,31 @@ diff --git a/proxy/vless/outbound/outbound.go b/proxy/vless/outbound/outbound.go
 -}
 +	prePool *safePreconnectPool
 +}
-@@ -129,1 +121,3 @@
+ 
+ // New creates a new VLess outbound handler.
+@@ -127,5 +119,7 @@
+ 	}
+ 
 -	handler.testpre = a.Testpre
 +	if a.Testpre > 0 && handler.reverse == nil {
 +		handler.prePool = newSafePreconnectPool()
 +	}
-@@ -136,3 +130,3 @@
+ 
+ 	return handler, nil
+@@ -134,7 +128,7 @@
+ // Close implements common.Closable.Close().
+ func (h *Handler) Close() error {
 -	if h.preConns != nil {
 -		close(h.preConns)
 -	}
 +	if h.prePool != nil {
 +		h.prePool.close()
 +	}
-@@ -157,31 +151,3 @@
+ 	if h.reverse != nil {
+ 		return h.reverse.Close()
+@@ -155,35 +149,7 @@
+ 	var conn stat.Connection
+ 
 -	if h.testpre > 0 && h.reverse == nil {
 -		h.initpre.Do(func() {
 -			h.preConns = make(chan *ConnExpire)
@@ -62,10 +80,14 @@ diff --git a/proxy/vless/outbound/outbound.go b/proxy/vless/outbound/outbound.go
 +	if h.prePool != nil {
 +		conn = h.prePool.take()
 +	}
-@@ -201,3 +167,9 @@
+ 
+ 	if conn == nil {
+@@ -199,7 +165,13 @@
+ 		}
+ 	}
 -	defer conn.Close()
 -
--	iConn :=
+-	iConn := stat.TryUnwrapStatsConn(conn)
 +	defer conn.Close()
 +	if h.prePool != nil {
 +		// A normal dial always takes precedence over speculative work. Never wait for a pool entry.
@@ -74,7 +96,9 @@ diff --git a/proxy/vless/outbound/outbound.go b/proxy/vless/outbound/outbound.go
 +		})
 +	}
 +
-+	iConn :=
++	iConn := stat.TryUnwrapStatsConn(conn)
+ 	target := ob.Target
+ 	errors.LogInfo(ctx, "tunneling request to ", target, " via ", rec.Destination.NetAddr())
 diff --git a/proxy/vless/outbound/safe_preconnect.go b/proxy/vless/outbound/safe_preconnect.go
 new file mode 100644
 --- /dev/null
