@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
@@ -31,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,6 +37,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.BuildConfig
+import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.AppConfig.VPN
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.AppLocaleManager
@@ -97,6 +97,7 @@ fun SettingsScreen(
     onSystemVpnSettingsClicked: () -> Unit
 ) {
     val scrollState = rememberScrollState()
+    val context = LocalContext.current
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
     val categories = listOf(
         "uiSettingsExpanded" to R.string.title_ui_settings,
@@ -122,6 +123,7 @@ fun SettingsScreen(
     var vpnMtu by rememberMmkvString(AppConfig.PREF_VPN_MTU, "")
 
     var mux by rememberMmkvBool(AppConfig.PREF_MUX_ENABLED, false)
+    var preconnect by rememberMmkvBool(AppConfig.PREF_SAFE_PRECONNECT, true)
     var muxConcurrency by rememberMmkvString(AppConfig.PREF_MUX_CONCURRENCY, "8")
     var muxXudpConcurrency by rememberMmkvString(AppConfig.PREF_MUX_XUDP_CONCURRENCY, AppConfig.DEFAULT_MUX_XUDP_CONCURRENCY)
     var muxXudpQuic by rememberMmkvString(AppConfig.PREF_MUX_XUDP_QUIC, "reject")
@@ -273,22 +275,27 @@ fun SettingsScreen(
                     }
                 }
             } else {
-                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (selectedCategory == "uiSettingsExpanded") {
                 SettingsSwitchItem(
+                    segmentIndex = 0,
+                    segmentCount = 7,
                     title = stringResource(R.string.title_pref_speed_enabled),
                     summary = stringResource(R.string.summary_pref_speed_enabled),
                     checked = speedEnabled,
                     onCheckedChange = { speedEnabled = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 1,
+                    segmentCount = 7,
                     title = stringResource(R.string.title_pref_confirm_remove),
                     summary = stringResource(R.string.summary_pref_confirm_remove),
                     checked = confirmRemove,
                     onCheckedChange = { confirmRemove = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 2,
+                    segmentCount = 7,
                     title = stringResource(R.string.title_pref_double_column_display),
                     summary = stringResource(R.string.summary_pref_double_column_display),
                     checked = doubleColumnDisplay,
@@ -298,6 +305,8 @@ fun SettingsScreen(
                     }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 3,
+                    segmentCount = 7,
                     title = stringResource(R.string.title_pref_group_all_display),
                     summary = stringResource(R.string.summary_pref_group_all_display),
                     checked = groupAllDisplay,
@@ -307,6 +316,8 @@ fun SettingsScreen(
                     }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 4,
+                    segmentCount = 7,
                     title = stringResource(R.string.title_pref_dynamic_color),
                     summary = stringResource(R.string.summary_pref_dynamic_color),
                     checked = dynamicColor,
@@ -317,6 +328,8 @@ fun SettingsScreen(
                     }
                 )
                 SettingsListItem(
+                    segmentIndex = 5,
+                    segmentCount = 7,
                     title = stringResource(R.string.title_language),
                     entries = languageEntries,
                     values = languageValues,
@@ -327,6 +340,8 @@ fun SettingsScreen(
                     }
                 )
                 SettingsListItem(
+                    segmentIndex = 6,
+                    segmentCount = 7,
                     title = stringResource(R.string.title_pref_ui_mode_night),
                     entries = uiModeNightEntries,
                     values = uiModeNightValues,
@@ -340,18 +355,24 @@ fun SettingsScreen(
 
             if (selectedCategory == "vpnSettingsExpanded") {
                 SettingsSwitchItem(
+                    segmentIndex = 0,
+                    segmentCount = 12,
                     title = stringResource(R.string.title_pref_ipv6_enabled),
                     summary = stringResource(R.string.summary_pref_ipv6_enabled),
                     checked = ipv6Enabled,
                     onCheckedChange = { ipv6Enabled = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 1,
+                    segmentCount = 12,
                     title = stringResource(R.string.title_pref_prefer_ipv6),
                     summary = stringResource(R.string.summary_pref_prefer_ipv6),
                     checked = preferIpv6,
                     onCheckedChange = { preferIpv6 = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 2,
+                    segmentCount = 12,
                     title = stringResource(R.string.title_pref_local_dns_enabled),
                     summary = stringResource(R.string.summary_pref_local_dns_enabled),
                     checked = localDns,
@@ -359,6 +380,8 @@ fun SettingsScreen(
                     onCheckedChange = { localDns = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 3,
+                    segmentCount = 12,
                     title = stringResource(R.string.title_pref_fake_dns_enabled),
                     summary = stringResource(R.string.summary_pref_fake_dns_enabled),
                     checked = fakeDns,
@@ -366,12 +389,16 @@ fun SettingsScreen(
                     onCheckedChange = { fakeDns = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 4,
+                    segmentCount = 12,
                     title = stringResource(R.string.title_pref_vpn_dns),
                     value = vpnDns,
                     enabled = isVpn && !localDns,
                     onValueChanged = { vpnDns = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 5,
+                    segmentCount = 12,
                     title = stringResource(R.string.title_pref_append_http_proxy),
                     summary = stringResource(R.string.summary_pref_append_http_proxy),
                     checked = appendHttpProxy,
@@ -379,6 +406,8 @@ fun SettingsScreen(
                     onCheckedChange = { appendHttpProxy = it }
                 )
                 SettingsListItem(
+                    segmentIndex = 6,
+                    segmentCount = 12,
                     title = stringResource(R.string.title_pref_vpn_bypass_lan),
                     entries = bypassLanEntries,
                     values = bypassLanValues,
@@ -387,6 +416,8 @@ fun SettingsScreen(
                     onSelected = { vpnBypassLan = it }
                 )
                 SettingsListItem(
+                    segmentIndex = 7,
+                    segmentCount = 12,
                     title = stringResource(R.string.title_pref_vpn_interface_address),
                     entries = interfaceAddrEntries,
                     values = interfaceAddrValues,
@@ -395,6 +426,8 @@ fun SettingsScreen(
                     onSelected = { vpnInterfaceAddress = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 8,
+                    segmentCount = 12,
                     title = stringResource(R.string.title_pref_vpn_mtu),
                     value = vpnMtu,
                     enabled = isVpn,
@@ -402,6 +435,8 @@ fun SettingsScreen(
                     onValueChanged = { vpnMtu = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 9,
+                    segmentCount = 12,
                     title = stringResource(R.string.title_pref_use_hev_tunnel),
                     summary = stringResource(R.string.summary_pref_use_hev_tunnel),
                     checked = useHevTun,
@@ -414,6 +449,8 @@ fun SettingsScreen(
                     }
                 )
                 SettingsListItem(
+                    segmentIndex = 10,
+                    segmentCount = 12,
                     title = stringResource(R.string.title_pref_hev_tunnel_loglevel),
                     entries = hevLogEntries,
                     values = hevLogValues,
@@ -422,6 +459,8 @@ fun SettingsScreen(
                     onSelected = { hevTunLogLevel = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 11,
+                    segmentCount = 12,
                     title = stringResource(R.string.title_pref_hev_tunnel_rw_timeout),
                     value = hevTunRwTimeout,
                     enabled = hevTunEnabled,
@@ -432,18 +471,37 @@ fun SettingsScreen(
 
             if (selectedCategory == "coreSettingsExpanded") {
                 SettingsSwitchItem(
+                    segmentIndex = 0,
+                    segmentCount = 19,
+                    title = stringResource(R.string.local_privacy_preconnect),
+                    summary = stringResource(if (BuildConfig.LOCAL_SAFE_PRECONNECT)
+                        R.string.local_privacy_preconnect_help else R.string.local_privacy_preconnect_unavailable),
+                    checked = BuildConfig.LOCAL_SAFE_PRECONNECT && preconnect,
+                    enabled = BuildConfig.LOCAL_SAFE_PRECONNECT,
+                    onCheckedChange = {
+                        preconnect = it
+                        LauncherManager.restartService(context.applicationContext)
+                    }
+                )
+                SettingsSwitchItem(
+                    segmentIndex = 1,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_sniffing_enabled),
                     summary = stringResource(R.string.summary_pref_sniffing_enabled),
                     checked = sniffingEnabled,
                     onCheckedChange = { sniffingEnabled = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 2,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_route_only_enabled),
                     summary = stringResource(R.string.summary_pref_route_only_enabled),
                     checked = routeOnlyEnabled,
                     onCheckedChange = { routeOnlyEnabled = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 3,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_enable_local_proxy),
                     summary = stringResource(R.string.summary_pref_enable_local_proxy),
                     checked = enableLocalProxy,
@@ -458,6 +516,8 @@ fun SettingsScreen(
                     }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 4,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_proxy_sharing_enabled),
                     summary = stringResource(R.string.summary_pref_proxy_sharing_enabled),
                     checked = proxySharing,
@@ -465,6 +525,8 @@ fun SettingsScreen(
                     onCheckedChange = { proxySharing = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 5,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_dynamic_socks_port),
                     summary = stringResource(R.string.summary_pref_dynamic_socks_port),
                     checked = dynamicSocksPort,
@@ -472,6 +534,8 @@ fun SettingsScreen(
                     onCheckedChange = { dynamicSocksPort = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 6,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_socks_port),
                     value = socksPort,
                     enabled = effectiveLocalProxy && !dynamicSocksPort,
@@ -479,12 +543,16 @@ fun SettingsScreen(
                     onValueChanged = { socksPort = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 7,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_socks_username),
                     value = socksUsername,
                     enabled = effectiveLocalProxy,
                     onValueChanged = { socksUsername = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 8,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_socks_password),
                     value = socksPassword,
                     enabled = effectiveLocalProxy,
@@ -492,6 +560,8 @@ fun SettingsScreen(
                     onValueChanged = { socksPassword = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 9,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_socks_enable_udp),
                     summary = stringResource(R.string.summary_pref_socks_enable_udp),
                     checked = socksEnableUdp,
@@ -499,39 +569,53 @@ fun SettingsScreen(
                     onCheckedChange = { socksEnableUdp = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 10,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_remote_dns),
                     value = remoteDns,
                     onValueChanged = { remoteDns = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 11,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_domestic_dns),
                     value = domesticDns,
                     onValueChanged = { domesticDns = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 12,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_dns_parallel_query),
                     summary = stringResource(R.string.summary_dns_parallel_query),
                     checked = dnsParallelQuery,
                     onCheckedChange = { dnsParallelQuery = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 13,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_dns_serve_stale),
                     summary = stringResource(R.string.summary_dns_serve_stale),
                     checked = dnsServeStale,
                     onCheckedChange = { dnsServeStale = it }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 14,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_dns_validate_region),
                     summary = stringResource(R.string.summary_pref_dns_validate_region),
                     checked = validateRegion,
                     onCheckedChange = { validateRegion = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 15,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_dns_hosts),
                     value = dnsHosts,
                     onValueChanged = { dnsHosts = it }
                 )
                 SettingsListItem(
+                    segmentIndex = 16,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_core_loglevel),
                     entries = coreLogLevelEntries,
                     values = coreLogLevelValues,
@@ -539,6 +623,8 @@ fun SettingsScreen(
                     onSelected = { coreLogLevel = it }
                 )
                 SettingsListItem(
+                    segmentIndex = 17,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_outbound_domain_resolve_method),
                     entries = outboundResolveEntries,
                     values = outboundResolveValues,
@@ -546,6 +632,8 @@ fun SettingsScreen(
                     onSelected = { outboundResolveMethod = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 18,
+                    segmentCount = 19,
                     title = stringResource(R.string.title_pref_hysteria_port_hopping_interval),
                     value = hysteriaPortHoppingInterval,
                     onValueChanged = { hysteriaPortHoppingInterval = it }
@@ -554,12 +642,16 @@ fun SettingsScreen(
 
             if (selectedCategory == "muxSettingsExpanded") {
                 SettingsSwitchItem(
+                    segmentIndex = 0,
+                    segmentCount = 4,
                     title = stringResource(R.string.title_pref_mux_enabled),
                     summary = stringResource(R.string.summary_pref_mux_enabled),
                     checked = mux,
                     onCheckedChange = { mux = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 1,
+                    segmentCount = 4,
                     title = stringResource(R.string.title_pref_mux_concurrency),
                     value = muxConcurrency,
                     enabled = mux,
@@ -567,6 +659,8 @@ fun SettingsScreen(
                     onValueChanged = { muxConcurrency = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 2,
+                    segmentCount = 4,
                     title = stringResource(R.string.title_pref_mux_xudp_concurrency),
                     value = muxXudpConcurrency,
                     enabled = mux,
@@ -574,6 +668,8 @@ fun SettingsScreen(
                     onValueChanged = { muxXudpConcurrency = it }
                 )
                 SettingsListItem(
+                    segmentIndex = 3,
+                    segmentCount = 4,
                     title = stringResource(R.string.title_pref_mux_xudp_quic),
                     entries = xudpQuicEntries,
                     values = xudpQuicValues,
@@ -585,11 +681,15 @@ fun SettingsScreen(
 
             if (selectedCategory == "fragmentSettingsExpanded") {
                 SettingsSwitchItem(
+                    segmentIndex = 0,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_pref_fragment_enabled),
                     checked = fragment,
                     onCheckedChange = { fragment = it }
                 )
                 SettingsListItem(
+                    segmentIndex = 1,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_pref_fragment_packets),
                     entries = fragmentPacketsEntries,
                     values = fragmentPacketsValues,
@@ -598,18 +698,24 @@ fun SettingsScreen(
                     onSelected = { fragmentPackets = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 2,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_pref_fragment_length),
                     value = fragmentLength,
                     enabled = fragment,
                     onValueChanged = { fragmentLength = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 3,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_pref_fragment_interval),
                     value = fragmentInterval,
                     enabled = fragment,
                     onValueChanged = { fragmentInterval = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 4,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_pref_fragment_maxsplit),
                     value = fragmentMaxSplit,
                     enabled = fragment,
@@ -620,6 +726,8 @@ fun SettingsScreen(
 
             if (selectedCategory == "observatorySettingsExpanded") {
                 SettingsEditItem(
+                    segmentIndex = 0,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_pref_observatory_least_ping_interval),
                     value = observatoryLeastPingInterval,
                     onValueChanged = {
@@ -629,6 +737,8 @@ fun SettingsScreen(
                     }
                 )
                 SettingsEditItem(
+                    segmentIndex = 1,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_pref_observatory_least_load_interval),
                     value = observatoryLeastLoadInterval,
                     onValueChanged = {
@@ -638,6 +748,8 @@ fun SettingsScreen(
                     }
                 )
                 SettingsListItem(
+                    segmentIndex = 2,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_pref_observatory_least_load_method),
                     entries = observatoryLeastLoadMethodEntries,
                     values = observatoryLeastLoadMethodValues,
@@ -645,6 +757,8 @@ fun SettingsScreen(
                     onSelected = { observatoryLeastLoadMethod = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = 3,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_pref_observatory_least_load_sampling),
                     value = observatoryLeastLoadSampling,
                     keyboardNumber = true,
@@ -655,6 +769,8 @@ fun SettingsScreen(
                     }
                 )
                 SettingsEditItem(
+                    segmentIndex = 4,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_pref_observatory_least_load_timeout),
                     value = observatoryLeastLoadTimeout,
                     onValueChanged = {
@@ -667,6 +783,8 @@ fun SettingsScreen(
 
             if (selectedCategory == "advancedSettingsExpanded") {
                 SettingsSwitchItem(
+                    segmentIndex = 0,
+                    segmentCount = if (systemVpnSettingsAvailable) 5 else 4,
                     title = stringResource(R.string.title_pref_is_booted),
                     summary = stringResource(R.string.summary_pref_is_booted),
                     checked = isBooted,
@@ -674,23 +792,31 @@ fun SettingsScreen(
                 )
                 if (systemVpnSettingsAvailable) {
                     SettingsMenuItem(
+                        segmentIndex = 1,
+                        segmentCount = if (systemVpnSettingsAvailable) 5 else 4,
                         title = stringResource(R.string.title_system_vpn_settings),
                         subtitle = stringResource(R.string.summary_system_vpn_settings),
                         onClick = onSystemVpnSettingsClicked
                     )
                 }
                 SettingsEditItem(
+                    segmentIndex = if (systemVpnSettingsAvailable) 2 else 1,
+                    segmentCount = if (systemVpnSettingsAvailable) 5 else 4,
                     title = stringResource(R.string.title_pref_delay_test_url),
                     value = delayTestUrl,
                     onValueChanged = { delayTestUrl = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = if (systemVpnSettingsAvailable) 3 else 2,
+                    segmentCount = if (systemVpnSettingsAvailable) 5 else 4,
                     title = stringResource(R.string.title_pref_real_ping_concurrency),
                     value = realPingConcurrency,
                     keyboardNumber = true,
                     onValueChanged = { realPingConcurrency = it }
                 )
                 SettingsEditItem(
+                    segmentIndex = if (systemVpnSettingsAvailable) 4 else 3,
+                    segmentCount = if (systemVpnSettingsAvailable) 5 else 4,
                     title = stringResource(R.string.title_pref_ip_api_url),
                     value = ipApiUrl,
                     onValueChanged = { ipApiUrl = it }
@@ -699,6 +825,8 @@ fun SettingsScreen(
 
             if (selectedCategory == "modeSettingsExpanded") {
                 SettingsListItem(
+                    segmentIndex = 0,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_mode),
                     entries = modeEntries,
                     values = modeValues,
@@ -706,10 +834,14 @@ fun SettingsScreen(
                     onSelected = { mode = it }
                 )
                 SettingsMenuItem(
+                    segmentIndex = 1,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_mode_help),
                     onClick = onModeHelpClicked
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 2,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_root_mode_enabled),
                     summary = stringResource(R.string.summary_root_mode_enabled),
                     checked = enableRootMode,
@@ -724,10 +856,14 @@ fun SettingsScreen(
                     }
                 )
                 SettingsMenuItem(
+                    segmentIndex = 3,
+                    segmentCount = 5,
                     title = stringResource(R.string.local_privacy_policy_title),
                     onClick = { showPrivacyPanel = true }
                 )
                 SettingsSwitchItem(
+                    segmentIndex = 4,
+                    segmentCount = 5,
                     title = stringResource(R.string.title_root_lan_sharing),
                     summary = stringResource(R.string.summary_root_lan_sharing),
                     checked = lanSharing,
@@ -743,7 +879,6 @@ fun SettingsScreen(
                 )
             }
 
-                    }
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))
