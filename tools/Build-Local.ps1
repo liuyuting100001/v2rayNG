@@ -97,8 +97,7 @@ try {
     }
 
     # Keep the original verified release separate from the locally patched AAR.
-    # Normal builds reuse the existing cache or fall back to stock if native tooling is absent.
-    # V2NG_PRECONNECT_BUILD=1 requires the patched core; =0 selects stock explicitly.
+    # Default builds require the patched core. Only an explicit =0 selects stock.
     $stockAar = Join-Path $cache 'stock-libv2ray.aar'
     $oldAar = Join-Path $libs 'libv2ray.aar'
     if (!(Test-Path $stockAar) -and (Test-Path $oldAar) -and (Test-Path "$oldAar.release-cache.json")) {
@@ -109,18 +108,12 @@ try {
     $selectedAar = $stockAar
     $preconnect = 'false'
     if ($env:V2NG_PRECONNECT_BUILD -ne '0') {
-        try {
-            $selectedAar = & (Join-Path $PSScriptRoot 'Build-PreconnectCore.ps1') -Root $root -Cache $cache -Sdk $sdk -StockAar $stockAar
-            if ($selectedAar -isnot [string] -or !(Test-Path -LiteralPath $selectedAar -PathType Leaf)) {
-                throw 'Patched AAR was not produced.'
-            }
-            $preconnect = 'true'
-            Write-Host 'Fast connection: patched native core selected' -ForegroundColor Green
-        } catch {
-            if ($env:V2NG_PRECONNECT_BUILD -eq '1') { throw }
-            $selectedAar = $stockAar
-            Write-Host ("Fast connection unavailable; using stock core: " + $_.Exception.Message) -ForegroundColor Yellow
+        $selectedAar = & (Join-Path $PSScriptRoot 'Build-PreconnectCore.ps1') -Root $root -Cache $cache -Sdk $sdk -StockAar $stockAar
+        if ($selectedAar -isnot [string] -or !(Test-Path -LiteralPath $selectedAar -PathType Leaf)) {
+            throw 'Patched AAR was not produced. No replacement APK will be published.'
         }
+        $preconnect = 'true'
+        Write-Host 'Fast connection: patched native core selected' -ForegroundColor Green
     }
     $aarTemp = "$oldAar.partial"
     Copy-Item -LiteralPath $selectedAar -Destination $aarTemp -Force
@@ -327,6 +320,15 @@ try {
     }
     Show-Stage 6 '验证签名并发布到桌面'
     $newCert = Get-Cert $stagedApk
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $apkZip = [IO.Compression.ZipFile]::OpenRead($stagedApk)
+    try {
+        foreach ($name in @('libgojni.so','libhevsockstun.so','libhev-socks5-tunnel.so')) {
+            $entry = $apkZip.GetEntry("lib/arm64-v8a/$name")
+            if (!$entry -or $entry.Length -le 0) { throw "APK native library missing: $name" }
+        }
+    } finally { $apkZip.Dispose() }
+    Write-Host "Fast connection core packaged: $preconnect"
     # Preserve the previous successful APK until the new one has passed verification.
     $publishTemp = "$out.partial"
     Copy-Item -LiteralPath $stagedApk -Destination $publishTemp -Force
