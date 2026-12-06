@@ -11,11 +11,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -77,6 +76,8 @@ fun CollapsiblePreferenceGroupHeader(
     }
 }
 
+// Material3 1.5.0 native segmented list rows own their press/shape transitions.
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingsItemRow(
     icon: Painter?,
@@ -85,29 +86,44 @@ private fun SettingsItemRow(
     enabled: Boolean,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    segmentIndex: Int = 0,
+    segmentCount: Int = 1,
+    checked: Boolean? = null,
+    onCheckedChange: ((Boolean) -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null
 ) {
-    val titleColor = if (enabled) MaterialTheme.colorScheme.onSurface
-    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-    val descriptionColor = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant
-    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-
-    ListItem(
-        modifier = modifier.fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        headlineContent = {
-            Text(title, color = titleColor, style = MaterialTheme.typography.bodyLarge)
-        },
-        supportingContent = description?.takeIf { it.isNotEmpty() }?.let { summary ->
-            { Text(summary, color = descriptionColor, style = MaterialTheme.typography.bodyMedium) }
-        },
-        leadingContent = icon?.let { painter ->
-            { Icon(painter = painter, contentDescription = null, tint = titleColor) }
-        },
-        trailingContent = trailing
-    )
+    val shapes = ListItemDefaults.segmentedShapes(index = segmentIndex, count = segmentCount)
+    val colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    val supporting: (@Composable () -> Unit)? = description?.takeIf { it.isNotEmpty() }?.let { summary ->
+        { Text(summary, style = MaterialTheme.typography.bodyMedium) }
+    }
+    val leading: (@Composable () -> Unit)? = icon?.let { painter ->
+        { Icon(painter = painter, contentDescription = null) }
+    }
+    if (checked != null && onCheckedChange != null) {
+        SegmentedListItem(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = modifier.fillMaxWidth(),
+            enabled = enabled,
+            shapes = shapes,
+            colors = colors,
+            supportingContent = supporting,
+            leadingContent = leading,
+            trailingContent = trailing
+        ) { Text(title, style = MaterialTheme.typography.bodyLarge) }
+    } else {
+        SegmentedListItem(
+            onClick = onClick ?: {},
+            modifier = modifier.fillMaxWidth(),
+            enabled = enabled && onClick != null,
+            shapes = shapes,
+            colors = colors,
+            supportingContent = supporting,
+            leadingContent = leading,
+            trailingContent = trailing
+        ) { Text(title, style = MaterialTheme.typography.bodyLarge) }
+    }
 }
 
 @Composable
@@ -119,7 +135,9 @@ fun SettingsEditItem(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isPassword: Boolean = false,
-    keyboardNumber: Boolean = false
+    keyboardNumber: Boolean = false,
+    segmentIndex: Int = 0,
+    segmentCount: Int = 1
 ) {
     var showDialog by remember { mutableStateOf(false) }
     val description = if (isPassword) {
@@ -136,7 +154,9 @@ fun SettingsEditItem(
         onClick = if (enabled) {
             { showDialog = true }
         } else null,
-        modifier = modifier
+        modifier = modifier,
+        segmentIndex = segmentIndex,
+        segmentCount = segmentCount
     )
 
     if (showDialog) {
@@ -168,7 +188,9 @@ fun SettingsListItem(
     selectedValue: String,
     onSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    segmentIndex: Int = 0,
+    segmentCount: Int = 1
 ) {
     var showDialog by remember { mutableStateOf(false) }
     val options = entries.zip(values)
@@ -183,7 +205,9 @@ fun SettingsListItem(
         onClick = if (enabled) {
             { showDialog = true }
         } else null,
-        modifier = modifier
+        modifier = modifier,
+        segmentIndex = segmentIndex,
+        segmentCount = segmentCount
     )
 
     if (showDialog) {
@@ -208,7 +232,9 @@ fun SettingsMenuItem(
     title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    subtitle: String? = null
+    subtitle: String? = null,
+    segmentIndex: Int = 0,
+    segmentCount: Int = 1
 ) {
     SettingsItemRow(
         icon = icon,
@@ -216,7 +242,9 @@ fun SettingsMenuItem(
         description = subtitle,
         enabled = true,
         onClick = onClick,
-        modifier = modifier
+        modifier = modifier,
+        segmentIndex = segmentIndex,
+        segmentCount = segmentCount
     )
 }
 
@@ -228,24 +256,24 @@ fun SettingsSwitchItem(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    segmentIndex: Int = 0,
+    segmentCount: Int = 1
 ) {
     SettingsItemRow(
         icon = icon,
         title = title,
         description = summary,
         enabled = enabled,
-        onClick = if (enabled) {
-            { onCheckedChange(!checked) }
-        } else null,
+        onClick = null,
         modifier = modifier.then(LocalEditorFocus.current?.target() ?: Modifier),
+        segmentIndex = segmentIndex,
+        segmentCount = segmentCount,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
         trailing = {
-            Switch(
-                checked = checked,
-                onCheckedChange = if (enabled) onCheckedChange else null,
-                modifier = Modifier.then(LocalEditorFocus.current?.target() ?: Modifier),
-                enabled = enabled
-            )
+            // The row owns toggle semantics and focus; the native switch displays its state.
+            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
         }
     )
 }
