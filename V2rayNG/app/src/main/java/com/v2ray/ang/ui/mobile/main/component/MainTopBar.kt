@@ -102,7 +102,7 @@ private fun MenuSectionTitle(label: Int) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SheetMenuRow(label: String, index: Int, count: Int, destructive: Boolean = false, onClick: () -> Unit) {
+internal fun SheetMenuRow(label: String, index: Int, count: Int, destructive: Boolean = false, onClick: () -> Unit) {
     SegmentedListItem(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),

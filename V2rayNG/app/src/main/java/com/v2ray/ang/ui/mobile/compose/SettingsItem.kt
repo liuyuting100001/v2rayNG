@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -101,33 +102,43 @@ private fun SettingsItemRow(
         selectedContentColor = scheme.onSurface
     )
     val supporting: (@Composable () -> Unit)? = description?.takeIf { it.isNotEmpty() }?.let { summary ->
-        { Text(summary, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant) }
+        { Text(summary, style = MaterialTheme.typography.bodyMedium, color = if (enabled) scheme.onSurfaceVariant else scheme.onSurface.copy(alpha = 0.38f)) }
     }
     val leading: (@Composable () -> Unit)? = icon?.let { painter ->
         { Icon(painter = painter, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(24.dp)) }
     }
+    val endContent = trailing ?: if (checked == null && onClick != null) {
+        @Composable {
+            Icon(
+                painterResource(R.drawable.ic_expand_more_24dp),
+                contentDescription = null,
+                tint = if (enabled) scheme.onSurfaceVariant else scheme.onSurface.copy(alpha = 0.38f),
+                modifier = Modifier.size(20.dp).rotate(-90f)
+            )
+        }
+    } else null
     if (checked != null && onCheckedChange != null) {
         SegmentedListItem(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth().heightIn(min = 64.dp),
             enabled = enabled,
             shapes = shapes,
             colors = colors,
             supportingContent = supporting,
             leadingContent = leading,
-            trailingContent = trailing
+            trailingContent = endContent
         ) { Text(title, style = MaterialTheme.typography.bodyLarge) }
     } else {
         SegmentedListItem(
             onClick = onClick ?: {},
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth().heightIn(min = 64.dp),
             enabled = enabled && onClick != null,
             shapes = shapes,
             colors = colors,
             supportingContent = supporting,
             leadingContent = leading,
-            trailingContent = trailing
+            trailingContent = endContent
         ) { Text(title, style = MaterialTheme.typography.bodyLarge) }
     }
 }

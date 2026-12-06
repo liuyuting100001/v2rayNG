@@ -2,6 +2,7 @@ package com.v2ray.ang.ui.mobile.compose
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,21 +35,21 @@ internal fun SettingsOverviewRow(
     onClick: () -> Unit
 ) {
     val c = MaterialTheme.colorScheme
-    val iconBackground = c.surfaceContainerHigh
-    val iconForeground = c.onSurfaceVariant
+    val iconBackground = c.secondaryContainer
+    val iconForeground = c.onSecondaryContainer
     // Native expressive component manages press/focus/shape transitions itself.
     val count = if (first && last) 1 else if (first || last) 2 else 3
     val index = if (first) 0 else if (last) count - 1 else 1
     SegmentedListItem(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp),
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
         colors = ListItemDefaults.segmentedColors(containerColor = c.surfaceContainerLow),
         supportingContent = if (summary.isBlank()) null else {
             { Text(summary, style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant) }
         },
             leadingContent = {
-                Surface(shape = MaterialTheme.shapes.medium, color = iconBackground, modifier = Modifier.size(44.dp)) {
+                Surface(shape = CircleShape, color = iconBackground, modifier = Modifier.size(40.dp)) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(painterResource(iconRes), contentDescription = null, tint = iconForeground, modifier = Modifier.size(24.dp))
                     }

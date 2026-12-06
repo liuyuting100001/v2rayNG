@@ -402,7 +402,6 @@ private fun ServerListItem(
     } else {
         null
     }
-    var menuOpen by remember(row.guid) { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     SegmentedListItem(
         selected = isSelected,
@@ -421,24 +420,8 @@ private fun ServerListItem(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(row.remarks, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Box {
-                    IconButton(onClick = { menuOpen = true }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
-                        shape = MaterialTheme.shapes.large, containerColor = scheme.surfaceContainerHigh) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.title_configuration_share)) },
-                            onClick = { menuOpen = false; actions.share(row.guid, row.profile) },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_share_24dp), null) })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.acc_edit)) },
-                            onClick = { menuOpen = false; actions.edit(row.guid, row.profile) },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_edit_24dp), null) })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.acc_more)) },
-                            onClick = { menuOpen = false; actions.more(row.guid, row.profile) })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.acc_delete), color = scheme.error) },
-                            onClick = { menuOpen = false; actions.remove(row.guid, row.remarks) },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_delete_24dp), null, tint = scheme.error) })
-                    }
+                IconButton(onClick = { actions.more(row.guid, row.profile) }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
                 }
             }
             Text(row.statistics, style = MaterialTheme.typography.bodyMedium, color = if (isSelected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,

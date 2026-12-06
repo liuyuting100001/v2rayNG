@@ -63,7 +63,7 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!rootMode) Text(stringResource(R.string.local_privacy_enable_root))
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SettingsSwitchItem(
                         title = stringResource(R.string.local_privacy_guard),
                         summary = stringResource(R.string.local_privacy_guard_help),
