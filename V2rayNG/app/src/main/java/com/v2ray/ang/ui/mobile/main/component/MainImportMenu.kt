@@ -101,32 +101,16 @@ fun ShareMethodDialog(
         isComplexProfile = profile.configType.isComplexType(),
         includeManagementActions = more,
     )
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        Text(profile.remarks.ifBlank { stringResource(R.string.local_menu_actions_title) },
-            style = MaterialTheme.typography.headlineSmall,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-        LazyColumn(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            itemsIndexed(menuActions) { index, action ->
-                SheetMenuRow(
-                    label = stringResource(action.labelRes),
-                    index = index,
-                    count = menuActions.size,
-                    destructive = action == ServerMenuAction.Delete
-                ) {
-                    onDismiss()
-                    action.dispatch(guid, profile, onAction, onRemove)
-                }
-            }
-        }
-    }
+    SelectListDialog(
+        title = stringResource(R.string.title_configuration_share),
+        options = menuActions,
+        optionText = { stringResource(it.labelRes) },
+        onSelected = { action ->
+            onDismiss()
+            action.dispatch(guid, profile, onAction, onRemove)
+        },
+        onDismiss = onDismiss
+    )
 }
 
 internal fun ServerMenuAction.dispatch(guid: String, profile: ProfileItem, onAction: (MainAction) -> Unit, onRemove: (String, String) -> Unit) {

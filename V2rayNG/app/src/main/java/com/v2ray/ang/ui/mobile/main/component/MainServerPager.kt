@@ -403,6 +403,7 @@ private fun ServerListItem(
         null
     }
     val scheme = MaterialTheme.colorScheme
+    var managementMenuOpen by remember(row.guid) { mutableStateOf(false) }
     SegmentedListItem(
         selected = isSelected,
         onClick = { actions.select(row.guid) },
@@ -420,8 +421,30 @@ private fun ServerListItem(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(row.remarks, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = { actions.more(row.guid, row.profile) }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
+                IconButton(onClick = { actions.share(row.guid, row.profile) }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(painterResource(R.drawable.ic_share_24dp), stringResource(R.string.title_configuration_share))
+                }
+                Box {
+                    IconButton(onClick = { managementMenuOpen = true }, shapes = IconButtonDefaults.shapes()) {
+                        Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
+                    }
+                    DropdownMenu(
+                        expanded = managementMenuOpen,
+                        onDismissRequest = { managementMenuOpen = false },
+                        shape = MaterialTheme.shapes.large,
+                        containerColor = scheme.surfaceContainerHigh
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_edit)) },
+                            onClick = { managementMenuOpen = false; actions.edit(row.guid, row.profile) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_edit_24dp), null) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_delete), color = scheme.error) },
+                            onClick = { managementMenuOpen = false; actions.remove(row.guid, row.remarks) },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_delete_24dp), null, tint = scheme.error) }
+                        )
+                    }
                 }
             }
             Text(row.statistics, style = MaterialTheme.typography.bodyMedium, color = if (isSelected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
@@ -429,14 +452,7 @@ private fun ServerListItem(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (row.subscriptionBadge.isNotBlank()) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isSelected) scheme.primary else scheme.secondaryContainer,
-                        contentColor = if (isSelected) scheme.onPrimary else scheme.onSecondaryContainer,
-                    ) {
-                        Text(row.subscriptionBadge.uppercase(), Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelSmall)
-                    }
+                    SubscriptionGroupMark(groupId = row.profile.subscriptionId, label = row.subscriptionBadge, compact = true)
                 }
                 Text(row.typeDescription, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)

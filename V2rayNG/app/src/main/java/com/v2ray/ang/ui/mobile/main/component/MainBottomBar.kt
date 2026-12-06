@@ -1,6 +1,10 @@
 package com.v2ray.ang.ui.mobile.main.component
 
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
@@ -32,6 +36,11 @@ fun MainBottomBar(
 ) {
     val testResult = (status as? MainStatus.ConnectionTest)?.result
     var showDetails by remember { mutableStateOf(false) }
+    val connectionScale by animateFloatAsState(
+        targetValue = if (isRunning) 1f else 0.94f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 420f),
+        label = "Connection shape feedback"
+    )
     val title = if (testResult != null && testResult.delayMillis >= 0 && isRunning) stringResource(R.string.connection_connected)
         else displayText.lineSequence().firstOrNull().orEmpty()
     val detail = if (testResult != null && testResult.delayMillis >= 0) {
@@ -71,11 +80,14 @@ fun MainBottomBar(
             FilledIconToggleButton(
                 checked = isRunning,
                 onCheckedChange = { onAction(MainAction.ToggleService) },
-                modifier = Modifier.size(64.dp),
+                modifier = Modifier.size(64.dp).graphicsLayer {
+                    scaleX = connectionScale
+                    scaleY = connectionScale
+                },
                 shapes = IconButtonDefaults.toggleableShapes(
-                    shape = CircleShape,
-                    pressedShape = MaterialTheme.shapes.small,
-                    checkedShape = MaterialTheme.shapes.medium
+                    shape = RoundedCornerShape(18.dp),
+                    pressedShape = RoundedCornerShape(12.dp),
+                    checkedShape = CircleShape
                 ),
                 colors = IconButtonDefaults.filledIconToggleButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,

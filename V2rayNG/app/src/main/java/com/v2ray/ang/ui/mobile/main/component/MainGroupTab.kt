@@ -13,12 +13,16 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -191,6 +195,10 @@ private fun GroupTabItem(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (group.id.isNotEmpty()) {
+            SubscriptionGroupMark(groupId = group.id, label = group.remarks)
+            Spacer(Modifier.width(6.dp))
+        }
         Text(
             text = group.remarks,
             style = MaterialTheme.typography.labelLarge,
@@ -218,5 +226,39 @@ private fun GroupTabItem(
                 )
             }
         }
+    }
+}
+
+
+/** Stable per-subscription identity, using the official Material Expressive shapes and paired color roles. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SubscriptionGroupMark(groupId: String, label: String, compact: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    val index = Math.floorMod(groupId.hashCode(), 6)
+    val shape = when (index) {
+        0 -> MaterialShapes.Circle.toShape()
+        1 -> MaterialShapes.Cookie4Sided.toShape()
+        2 -> MaterialShapes.Clover4Leaf.toShape()
+        3 -> MaterialShapes.Square.toShape()
+        4 -> MaterialShapes.Cookie6Sided.toShape()
+        else -> MaterialShapes.Arch.toShape()
+    }
+    val background = when (index % 3) {
+        0 -> colors.primaryContainer
+        1 -> colors.secondaryContainer
+        else -> colors.tertiaryContainer
+    }
+    val foreground = when (index % 3) {
+        0 -> colors.onPrimaryContainer
+        1 -> colors.onSecondaryContainer
+        else -> colors.onTertiaryContainer
+    }
+    Box(
+        modifier = Modifier.size(if (compact) 24.dp else 28.dp).clip(shape).background(background),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label.trim().take(1).uppercase(), color = foreground,
+            style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
