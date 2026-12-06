@@ -79,4 +79,29 @@ class ManagedDnsPolicyTest {
             assertEquals("direct", rule.outboundTag)
         }
     }
+
+    @Test
+    fun fastConnectionRequiresPatchedCoreAndCompatibleTransport() {
+        val outbound = com.v2ray.ang.dto.V2rayConfig.OutboundBean(
+            protocol = "vless",
+            settings = com.v2ray.ang.dto.V2rayConfig.OutboundBean.OutSettingsBean(encryption = "none"),
+            streamSettings = com.v2ray.ang.dto.V2rayConfig.OutboundBean.StreamSettingsBean(
+                network = "tcp", security = "reality"))
+        CoreConfigManager.configureSafePreconnect(outbound, true, true)
+        assertEquals(1, outbound.settings?.testpre)
+        CoreConfigManager.configureSafePreconnect(outbound, false, true)
+        assertNull(outbound.settings?.testpre)
+        CoreConfigManager.configureSafePreconnect(outbound, true, false)
+        assertNull(outbound.settings?.testpre)
+        outbound.streamSettings?.network = "xhttp"
+        CoreConfigManager.configureSafePreconnect(outbound, true, true)
+        assertNull(outbound.settings?.testpre)
+        outbound.streamSettings?.network = "raw"
+        outbound.mux?.enabled = true
+        CoreConfigManager.configureSafePreconnect(outbound, true, true)
+        assertNull(outbound.settings?.testpre)
+        outbound.mux?.enabled = false
+        CoreConfigManager.configureSafePreconnect(outbound, true, true)
+        assertEquals(1, outbound.settings?.testpre)
+    }
 }
