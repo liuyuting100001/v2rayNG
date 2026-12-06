@@ -31,7 +31,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 @SuppressLint("VpnServicePolicy")
 class CoreVpnService : VpnService(), ServiceControl {
     private lateinit var mInterface: ParcelFileDescriptor
-    private var isRunning = false
+    @Volatile private var isRunning = false
+    private val stopping = AtomicBoolean(false)
+    private val interfaceClosed = AtomicBoolean(true)
     private var tun2SocksService: Tun2SocksControl? = null
     private val isStartingLock = AtomicBoolean(false)
 
@@ -57,26 +59,23 @@ class CoreVpnService : VpnService(), ServiceControl {
         super.onDestroy()
         LogUtil.i(AppConfig.TAG, "StartCore-VPN: Service destroyed")
 
-        // Ensure VPN interface is properly closed when the service is destroyed without
-        // going through stopAllService() (e.g. when killed unexpectedly). isRunning is
-        // set to false at the start of stopAllService(), so this guard prevents a double-close.
-        if (isRunning) {
-            try {
-                if (::mInterface.isInitialized) {
-                    mInterface.close()
-                    LogUtil.i(AppConfig.TAG, "StartCore-VPN: VPN interface closed in onDestroy")
-                }
-            } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to close interface in onDestroy", e)
+        // A service can be destroyed without the normal stop command. Clean up only
+        // this service's resources; do not shut down a newer service which owns the core.
+        if (!stopping.get()) {
+            if (CoreServiceManager.serviceControl?.get() === this) {
+                stopAllService(isForced = false)
+            } else {
+                closeVpnInterface()
             }
         }
-
+        // If normal shutdown is in progress its finally block owns the interface.
         unlockStart()
         NotificationManager.cancelNotification()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         NotificationManager.ensureForeground()
+        if (stopping.get()) return START_NOT_STICKY
         // Always-on VPN restarts from OS deliver intent.action == SERVICE_INTERFACE or null intent.
         // Reset any stuck start lock left by a killed process to allow setupVpnService() to run.
         val isSystemVpnStart = intent == null || intent.action == SERVICE_INTERFACE
@@ -167,14 +166,8 @@ class CoreVpnService : VpnService(), ServiceControl {
         // Configure app-specific settings (session name and per-app proxy)
         configurePerAppProxy(builder)
 
-        // Close the old interface since the parameters have been changed
-        try {
-            if (::mInterface.isInitialized) {
-                mInterface.close()
-            }
-        } catch (e: Exception) {
-            LogUtil.w(AppConfig.TAG, "Failed to close old interface", e)
-        }
+        // Close the old interface since the parameters have been changed.
+        closeVpnInterface()
 
         // Configure platform-specific features
         configurePlatformFeatures(builder)
@@ -182,6 +175,7 @@ class CoreVpnService : VpnService(), ServiceControl {
         // Create a new interface using the builder and save the parameters
         try {
             mInterface = builder.establish()!!
+            interfaceClosed.set(false)
             isRunning = true
             return true
         } catch (e: Exception) {
@@ -322,46 +316,56 @@ class CoreVpnService : VpnService(), ServiceControl {
         tun2SocksService?.startTun2Socks()
     }
 
+    private fun closeVpnInterface() {
+        if (!::mInterface.isInitialized || !interfaceClosed.compareAndSet(false, true)) return
+        try {
+            mInterface.close()
+            LogUtil.i(AppConfig.TAG, "StartCore-VPN: VPN interface closed")
+        } catch (e: Exception) {
+            interfaceClosed.set(false)
+            LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to close interface", e)
+        }
+    }
+
     private fun stopAllService(isForced: Boolean = true) {
-//        val configName = defaultDPreference.getPrefString(PREF_CURR_CONFIG_GUID, "")
-//        val emptyInfo = VpnNetworkInfo()
-//        val info = loadVpnNetworkInfo(configName, emptyInfo)!! + (lastNetworkInfo ?: emptyInfo)
-//        saveVpnNetworkInfo(configName, info)
-        unlockStart()
+        if (!stopping.compareAndSet(false, true)) return
         isRunning = false
-
-        tun2SocksService?.stopTun2Socks()
-        tun2SocksService = null
-
-        RootLanSharing.stopClientSharing(this)
-
-        CoreServiceManager.stopCoreLoop()
-
-        if (isForced) {
-            //stopSelf has to be called ahead of mInterface.close(). otherwise v2ray core cannot be stooped
-            //It's strage but true.
-            //This can be verified by putting stopself() behind and call stopLoop and startLoop
-            //in a row for several times. You will find that later created v2ray core report port in use
-            //which means the first v2ray core somehow failed to stop and release the port.
-            stopSelf()
-
-            // Add a small delay to allow the async core stop operation to complete
-            // before closing the VPN interface, preventing a race condition that can
-            // leave the VPN icon in the status bar after stopping the service.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            LogUtil.i(AppConfig.TAG, "StartCore-VPN: stopping, alwaysOn=$isAlwaysOn lockdown=$isLockdownEnabled")
+        }
+        try {
+            // One failed cleanup step must never prevent the remaining steps.
             try {
-                Thread.sleep(100)
-            } catch (e: InterruptedException) {
-                LogUtil.w(AppConfig.TAG, "StartCore-VPN: Sleep interrupted", e)
-            }
-
-            try {
-                if (::mInterface.isInitialized) {
-                    mInterface.close()
-                    LogUtil.i(AppConfig.TAG, "StartCore-VPN: VPN interface closed")
-                }
+                tun2SocksService?.stopTun2Socks()
             } catch (e: Exception) {
-                LogUtil.e(AppConfig.TAG, "StartCore-VPN: Failed to close interface", e)
+                LogUtil.e(AppConfig.TAG, "StartCore-VPN: Tunnel stop failed", e)
+            } finally {
+                tun2SocksService = null
             }
+            try {
+                RootLanSharing.stopClientSharing(this)
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "StartCore-VPN: LAN sharing cleanup failed", e)
+            }
+            try {
+                CoreServiceManager.stopCoreLoop()
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "StartCore-VPN: Core stop failed", e)
+            }
+            if (isForced) {
+                // Preserve the upstream stopSelf-before-close ordering.
+                stopSelf()
+                try {
+                    Thread.sleep(100)
+                } catch (e: InterruptedException) {
+                    LogUtil.w(AppConfig.TAG, "StartCore-VPN: Sleep interrupted", e)
+                }
+            }
+        } finally {
+            // Android removes the VPN network when the descriptor is closed. This
+            // also runs on revoke, destruction, or failure in a shutdown step.
+            closeVpnInterface()
+            unlockStart()
         }
     }
 
