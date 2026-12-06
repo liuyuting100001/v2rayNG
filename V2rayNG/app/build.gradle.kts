@@ -19,9 +19,8 @@ android {
         targetSdk = 37
         versionCode = 764
         versionName = "2.4.4"
-        // Enabled only when the local builder selects the patched native AAR.
-        buildConfigField("boolean", "LOCAL_SAFE_PRECONNECT",
-            (project.providers.gradleProperty("LOCAL_SAFE_PRECONNECT").orNull == "true").toString())
+        // Retired speculative preconnect; keep the capability disabled for legacy callers.
+        buildConfigField("boolean", "LOCAL_SAFE_PRECONNECT", "false")
 
         val abiFilterList = (properties["ABI_FILTERS"] as? String)?.split(';')
         splits {
