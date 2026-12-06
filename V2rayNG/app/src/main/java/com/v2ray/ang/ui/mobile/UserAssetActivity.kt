@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -238,7 +239,8 @@ internal fun UserAssetScreen(
                         DropdownMenu(
                             expanded = showAddMenu,
                             onDismissRequest = { showAddMenu = false },
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shape = MaterialTheme.shapes.large,
                             offset = DpOffset(x = 0.dp, y = 0.dp),
                             modifier = Modifier.wrapContentWidth(Alignment.End)
                         ) {
@@ -284,7 +286,12 @@ internal fun UserAssetScreen(
                 )
             }
             itemsIndexed(items = uiState.assets, key = { _, item -> item.guid }) { _, item ->
-                UserAssetItem(
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    UserAssetItem(
                     item = item,
                     fileMetadata = uiState.fileMetadata[item.guid],
                     isDownloading = uiState.downloadingItem == item.assetUrl.remarks,
@@ -293,7 +300,7 @@ internal fun UserAssetScreen(
                         deleteTarget = AssetDeleteTarget(item.guid, item.assetUrl.remarks)
                     }
                 )
-                ItemDivider()
+                }
             }
         }
     }

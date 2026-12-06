@@ -21,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.core.LauncherManager
@@ -65,6 +66,7 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
                 if (!rootMode) Text(stringResource(R.string.local_privacy_enable_root))
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     SettingsSwitchItem(
+                        icon = painterResource(R.drawable.ic_privacy_24dp),
                         title = stringResource(R.string.local_privacy_guard),
                         summary = stringResource(R.string.local_privacy_guard_help),
                         checked = guard,
@@ -78,6 +80,7 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
                         }
                     )
                     SettingsSwitchItem(
+                        icon = painterResource(R.drawable.ic_lock_24dp),
                         title = stringResource(R.string.local_privacy_dns),
                         summary = stringResource(R.string.local_privacy_dns_help),
                         checked = dns,

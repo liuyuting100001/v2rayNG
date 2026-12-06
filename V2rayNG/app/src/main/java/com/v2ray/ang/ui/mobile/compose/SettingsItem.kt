@@ -106,7 +106,7 @@ private fun SettingsItemRow(
     }
     val leading: (@Composable () -> Unit)? = icon?.let { painter ->
         {
-            ExpressiveIdentityMark(tone = segmentIndex, size = 36.dp, enabled = enabled) { ink ->
+            ExpressiveIdentityMark(tone = title.hashCode(), size = 36.dp, enabled = enabled) { ink ->
                 Icon(painter = painter, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
             }
         }

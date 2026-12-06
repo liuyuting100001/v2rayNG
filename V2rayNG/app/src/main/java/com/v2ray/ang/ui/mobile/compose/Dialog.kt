@@ -235,7 +235,7 @@ fun <T> SelectListDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(MaterialTheme.shapes.medium)
-                            .background(if (showRadio && isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                            .background(if (showRadio && isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
                             .then(
                                 if (showRadio) Modifier.selectable(
                                     selected = isSelected,
@@ -243,7 +243,7 @@ fun <T> SelectListDialog(
                                     role = Role.RadioButton
                                 ) else Modifier.clickable { onSelected(option) }
                             )
-                            .padding(vertical = 8.dp, horizontal = 12.dp),
+                            .padding(vertical = 12.dp, horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (showRadio) {

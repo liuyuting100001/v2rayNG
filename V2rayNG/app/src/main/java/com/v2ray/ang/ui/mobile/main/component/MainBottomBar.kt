@@ -41,12 +41,21 @@ fun MainBottomBar(
         animationSpec = spring(dampingRatio = 0.58f, stiffness = 420f),
         label = "Connection shape feedback"
     )
-    val title = if (testResult != null && testResult.delayMillis >= 0 && isRunning) stringResource(R.string.connection_connected)
-        else displayText.lineSequence().firstOrNull().orEmpty()
-    val detail = if (testResult != null && testResult.delayMillis >= 0) {
-        listOfNotNull(stringResource(R.string.server_test_delay_value, testResult.delayMillis),
+    val title = when (status) {
+        MainStatus.Testing, is MainStatus.TestProgress -> stringResource(R.string.connection_test_testing)
+        is MainStatus.ConnectionTest -> if (testResult != null && testResult.delayMillis < 0)
+            stringResource(R.string.connection_test_fail) else stringResource(R.string.connection_connected_tv)
+        else -> stringResource(if (isRunning) R.string.connection_connected_tv else R.string.connection_not_connected)
+    }
+    val detail = when {
+        testResult != null && testResult.delayMillis >= 0 -> listOfNotNull(
+            stringResource(R.string.server_test_delay_value, testResult.delayMillis),
             testResult.country?.takeIf { it.isNotBlank() }).joinToString(" · ")
-    } else displayText.lineSequence().drop(1).firstOrNull().orEmpty()
+        testResult != null -> testResult.errorMessage
+        status is MainStatus.TestProgress -> status.progress
+        isRunning && status != MainStatus.Testing -> stringResource(R.string.connection_test_pending)
+        else -> ""
+    }
     Surface(
         modifier = modifier.widthIn(max = 720.dp).fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
@@ -55,7 +64,7 @@ fun MainBottomBar(
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -68,7 +77,7 @@ fun MainBottomBar(
                 Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(shape = CircleShape, color = if (isRunning) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline, modifier = Modifier.size(8.dp)) {}
-                    Text(title, style = MaterialTheme.typography.titleLarge,
+                    Text(title, style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (detail.isNotEmpty()) {
@@ -80,7 +89,7 @@ fun MainBottomBar(
             FilledIconToggleButton(
                 checked = isRunning,
                 onCheckedChange = { onAction(MainAction.ToggleService) },
-                modifier = Modifier.size(64.dp).graphicsLayer {
+                modifier = Modifier.size(60.dp).graphicsLayer {
                     scaleX = connectionScale
                     scaleY = connectionScale
                 },
@@ -92,8 +101,8 @@ fun MainBottomBar(
                 colors = IconButtonDefaults.filledIconToggleButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    checkedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    checkedContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    checkedContainerColor = Color(0xFF70E7CB),
+                    checkedContentColor = Color(0xFF17212B),
                 )
             ) {
                 Icon(painterResource(if (isRunning) R.drawable.ic_stop_24dp else R.drawable.ic_play_24dp),

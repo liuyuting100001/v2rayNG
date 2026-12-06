@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.v2ray.ang.ui.mobile.compose.ExpressiveIdentityMark
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -412,13 +413,19 @@ private fun ServerListItem(
         shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
         colors = ListItemDefaults.segmentedColors(
             containerColor = scheme.surfaceContainerLow,
-            selectedContainerColor = scheme.secondaryContainer,
-            selectedContentColor = scheme.onSecondaryContainer
+            selectedContainerColor = scheme.surfaceContainerHigh,
+            selectedContentColor = scheme.onSurface
         )
     ) {
         Column(Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (isSelected) {
+                    ExpressiveIdentityMark(tone = 4, size = 26.dp) { ink ->
+                        Icon(painterResource(R.drawable.ic_action_done), null, tint = ink, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(row.remarks, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 IconButton(onClick = { actions.share(row.guid, row.profile) }, shapes = IconButtonDefaults.shapes()) {
@@ -447,20 +454,20 @@ private fun ServerListItem(
                     }
                 }
             }
-            Text(row.statistics, style = MaterialTheme.typography.bodyMedium, color = if (isSelected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+            Text(row.statistics, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (row.subscriptionBadge.isNotBlank()) {
                     SubscriptionGroupMark(groupId = row.profile.subscriptionId, label = row.subscriptionBadge, compact = true)
                 }
-                Text(row.typeDescription, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(row.typeDescription, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                    color = scheme.onSurfaceVariant,
+                    fontWeight = FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(testResult, style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                     color = when {
                         row.testDelayMillis < 0L -> scheme.error
-                        isSelected -> scheme.onSecondaryContainer
                         else -> scheme.primary
                     },
                     maxLines = 1, overflow = TextOverflow.Ellipsis)

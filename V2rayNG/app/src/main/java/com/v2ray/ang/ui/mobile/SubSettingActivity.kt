@@ -166,7 +166,8 @@ fun SubSettingScreen(
                 ReorderableItem(reorderableState, key = subCache.guid) { isDragging ->
                     ReorderableListItem(
                         scope = this,
-                        isDragging = isDragging
+                        isDragging = isDragging,
+                        cardStyle = true
                     ) {
                         Column(
                             modifier = Modifier
@@ -291,7 +292,6 @@ fun SubSettingScreen(
                             }
                         }
                     }
-                    ItemDivider()
                 }
             }
         }
