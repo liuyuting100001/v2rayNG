@@ -737,6 +737,27 @@ object CoreConfigManager {
         // separate (TAG_DOMESTIC_DNS) and remains unchanged.
         prioritizeManagedDnsTransport(v2rayConfig)
 
+        // Keep the local IPv6 DNS transport separate from the public IPv4-only policy.
+        // This listener is loopback-only; nat/OUTPUT redirects local port-53 traffic.
+        if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false) &&
+            !MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED)) {
+            v2rayConfig.inbounds.add(
+                V2rayConfig.InboundBean(
+                    tag = RootPrivacyPolicy.IPV6_DNS_RELAY_TAG,
+                    port = RootPrivacyPolicy.IPV6_DNS_RELAY_PORT,
+                    protocol = "dokodemo-door",
+                    listen = "::1",
+                    settings = V2rayConfig.InboundBean.InSettingsBean(
+                        address = "1.1.1.1", port = 53, network = "tcp,udp"
+                    )
+                )
+            )
+            v2rayConfig.routing.rules.add(0, V2rayConfig.RoutingBean.RulesBean(
+                inboundTag = arrayListOf(RootPrivacyPolicy.IPV6_DNS_RELAY_TAG),
+                outboundTag = "dns-out"
+            ))
+        }
+
         // A later or differently scoped DNS rule does not protect the root SOCKS inbound.
         // Always put its dedicated rule before user IP/domain routing rules.
         v2rayConfig.routing.rules.add(
