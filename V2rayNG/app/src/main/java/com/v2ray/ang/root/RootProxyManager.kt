@@ -228,6 +228,18 @@ object RootProxyManager {
                 appendLine(markedRouteFallback("ip"))
                 appendLine("ip route get 1.1.1.1 mark 0x01000000 | grep -q 'dev $TUN' || { echo 'IPv4 marked route verification failed'; exit 1; }")
             }
+            // Arm the final-egress guard before exposing the capture chains.
+            // No new per-packet operations: the same existing rule moves earlier.
+            if (captureDeviceTraffic) {
+                if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) {
+                    appendLine("echo 'ROOT_STAGE: final egress guard'")
+                    for (family in if (ipv6) listOf("iptables", "ip6tables") else listOf("iptables")) {
+                        val rules = RootPrivacyPolicy.markedEgressGuard(MARK, ipv6).lineSequence()
+                            .filter { it.startsWith("$family ") }.joinToString("\n", postfix = "\n")
+                        append(batchOwnedChain(rules, family, "mangle", "V2NG_EGRESS_OUT", "POSTROUTING", true))
+                    }
+                }
+            }
             // mark the device's own packets into the tun (Root mode only)
             if (captureDeviceTraffic) {
                 appendLine("echo 'ROOT_STAGE: IPv4 capture and DNS'")
@@ -284,18 +296,16 @@ object RootProxyManager {
                         appendLine("fi")
                     }
                 }
-                if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) {
-                    appendLine("echo 'ROOT_STAGE: final egress guard'")
-                    for (family in if (ipv6) listOf("iptables", "ip6tables") else listOf("iptables")) {
-                        val rules = RootPrivacyPolicy.markedEgressGuard(MARK, ipv6).lineSequence()
-                            .filter { it.startsWith("$family ") }.joinToString("\n", postfix = "\n")
-                        append(batchOwnedChain(rules, family, "mangle", "V2NG_EGRESS_OUT", "POSTROUTING", true))
-                    }
-                }
                 appendLine("echo 'ROOT_STAGE: verify capture'")
                 appendLine("kill -0 \$T2S_PID")
                 appendLine("ip link show dev $TUN | grep -q '<[^>]*UP'")
                 appendLine("iptables -t mangle -C OUTPUT -j $CHAIN")
+                if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) {
+                    for (family in if (ipv6) listOf("iptables", "ip6tables") else listOf("iptables")) {
+                        appendLine("$family -t mangle -C POSTROUTING -j V2NG_EGRESS_OUT")
+                        appendLine("$family -t mangle -C V2NG_EGRESS_OUT -m mark --mark $MARK ! -o $TUN -j DROP")
+                    }
+                }
                 if (ipv6) {
                     appendLine("ip6tables -t mangle -C OUTPUT -j $CHAIN")
                 } else {
