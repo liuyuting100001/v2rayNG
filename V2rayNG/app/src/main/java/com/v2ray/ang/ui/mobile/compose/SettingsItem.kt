@@ -93,7 +93,13 @@ private fun SettingsItemRow(
     trailing: @Composable (() -> Unit)? = null
 ) {
     val shapes = ListItemDefaults.segmentedShapes(index = segmentIndex, count = segmentCount)
-    val colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    val scheme = MaterialTheme.colorScheme
+    // A switch already communicates its state; do not recolor its entire row.
+    val colors = ListItemDefaults.segmentedColors(
+        containerColor = scheme.surfaceContainerLow,
+        selectedContainerColor = scheme.surfaceContainerLow,
+        selectedContentColor = scheme.onSurface
+    )
     val supporting: (@Composable () -> Unit)? = description?.takeIf { it.isNotEmpty() }?.let { summary ->
         { Text(summary, style = MaterialTheme.typography.bodyMedium) }
     }
