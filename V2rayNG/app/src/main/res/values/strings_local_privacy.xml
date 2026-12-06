@@ -72,4 +72,7 @@
     <string name="local_menu_connection_section">Connection and tests</string>
     <string name="local_menu_manage_section">Manage configurations</string>
     <string name="local_menu_retest">Test again</string>
+    <string name="local_privacy_preconnect">Fast connection (experimental)</string>
+    <string name="local_privacy_preconnect_help">Prepare one short-lived connection to the proxy during active use. If none is ready, connect normally without waiting. Requires a compatible VLESS REALITY profile.</string>
+    <string name="local_privacy_preconnect_unavailable">Requires the patched local Xray core.</string>
 </resources>
