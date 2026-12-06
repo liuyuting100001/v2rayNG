@@ -1,4 +1,4 @@
-﻿# Optional, local-only ARM64 Xray build. Stock builds never invoke this script.
+﻿# Local ARM64 Xray build. Verified portable Go and NDK are provisioned on demand.
 param(
     [Parameter(Mandatory=$true)][string]$Root,
     [Parameter(Mandatory=$true)][string]$Cache,
@@ -22,20 +22,54 @@ if ((Test-Path -LiteralPath $aar) -and (Test-Path -LiteralPath $hashFile) -and
     Write-Host 'CACHE HIT: patched Xray ARM64 core'
     return $aar
 }
-$go = Get-Command go.exe -ErrorAction SilentlyContinue
-if (!$go) { throw 'Optional preconnect build requires Go (go.exe in PATH). The stock build is unchanged.' }
+# Use a pinned, official portable Go toolchain; no global install/PATH changes.
+$goHome = Join-Path $Cache 'go1.27.4-windows-amd64'
+$goExe = Join-Path $goHome 'go\bin\go.exe'
+$goZip = Join-Path $Cache 'go1.27.4.windows-amd64.zip'
+$goSha = '178ab98950ac69ab25069307dc6ade79f3816e414cce95b4da166a115cde1e7e'
+if (!(Test-Path -LiteralPath $goExe)) {
+    if (!(Test-Path -LiteralPath $goZip) -or (Get-FileHash -LiteralPath $goZip -Algorithm SHA256).Hash -ne $goSha) {
+        Write-Host 'Downloading verified portable Go 1.27.4...'
+        Invoke-WebRequest -UseBasicParsing 'https://go.dev/dl/go1.27.4.windows-amd64.zip' -OutFile "$goZip.partial" -TimeoutSec 600
+        if ((Get-FileHash -LiteralPath "$goZip.partial" -Algorithm SHA256).Hash -ne $goSha) {
+            Remove-Item -LiteralPath "$goZip.partial" -Force
+            throw 'Go archive SHA256 mismatch'
+        }
+        Move-Item -LiteralPath "$goZip.partial" -Destination $goZip -Force
+    }
+    $stageGo = "$goHome.partial"
+    if (Test-Path -LiteralPath $stageGo) { Remove-Item -LiteralPath $stageGo -Recurse -Force }
+    Expand-Archive -LiteralPath $goZip -DestinationPath $stageGo
+    if (!(Test-Path -LiteralPath (Join-Path $stageGo 'go\bin\go.exe'))) { throw 'Portable Go extraction failed' }
+    if (Test-Path -LiteralPath $goHome) { Remove-Item -LiteralPath $goHome -Recurse -Force }
+    Move-Item -LiteralPath $stageGo -Destination $goHome
+}
 $ndk = Join-Path $Sdk 'ndk\29.0.14206865'
 if (!(Test-Path -LiteralPath (Join-Path $ndk 'source.properties'))) {
-    throw 'Optional preconnect build requires Android SDK NDK 29.0.14206865.'
+    $manager = @("$Sdk\cmdline-tools\latest\bin\sdkmanager.bat") +
+        @(Get-ChildItem -LiteralPath "$Sdk\cmdline-tools" -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { Join-Path $_.FullName 'bin\sdkmanager.bat' })
+    $manager = $manager | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (!$manager) { throw 'Android SDK command-line tools are missing; cannot install the required NDK.' }
+    Write-Host 'Installing Android NDK 29.0.14206865 (one-time)...'
+    & $manager "--sdk_root=$Sdk" --install 'ndk;29.0.14206865' | Out-Host
+    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath (Join-Path $ndk 'source.properties'))) {
+        throw 'NDK installation failed. Check SDK connectivity and accepted Android SDK licenses.'
+    }
 }
 $work = Join-Path $Cache ("preconnect-work-" + [Guid]::NewGuid().ToString('N'))
 $oldPath = $env:PATH
 $oldGobin = $env:GOBIN
 $oldNdk = $env:ANDROID_NDK_HOME
 $oldNdkRoot = $env:ANDROID_NDK_ROOT
+$oldGoRoot = $env:GOROOT
+$oldGoToolchain = $env:GOTOOLCHAIN
 New-Item -ItemType Directory -Path $work -Force | Out-Null
 Push-Location $work
 try {
+    $env:GOROOT = Join-Path $goHome 'go'
+    $env:GOTOOLCHAIN = 'local'
+    $env:PATH = "$env:GOROOT\bin;$oldPath"
     function NativeCheck([string]$step) {
         if ($LASTEXITCODE -ne 0) { throw "$step failed ($LASTEXITCODE)" }
     }
@@ -45,7 +79,7 @@ try {
     $src = Join-Path $work 'source'
     Expand-Archive -LiteralPath $archive -DestinationPath $src
     Set-Location $src
-    $module = & $go.Source mod download -json 'github.com/xtls/xray-core@v1.260327.1-0.20261109052709-676eaf66f8f0' | Out-String
+    $module = & $goExe mod download -json 'github.com/xtls/xray-core@v1.260327.1-0.20261109052709-676eaf66f8f0' | Out-String
     NativeCheck 'Download pinned Xray source'
     $module = $module | ConvertFrom-Json
     if (!$module.Dir -or $module.Error) { throw 'Pinned Xray source download failed' }
@@ -54,14 +88,14 @@ try {
     Get-ChildItem -LiteralPath $core -Recurse -File | Where-Object IsReadOnly | ForEach-Object { $_.IsReadOnly = $false }
     Push-Location $core
     try {
-        & git apply --unidiff-zero --check $patch
+        & git apply --check $patch
         NativeCheck 'Check pinned patch'
-        & git apply --unidiff-zero $patch
+        & git apply $patch
         NativeCheck 'Apply pinned patch'
-        & $go.Source fmt ./proxy/vless/outbound | Out-Host
+        & (Join-Path $env:GOROOT 'bin\gofmt.exe') -w 'proxy/vless/outbound/outbound.go' 'proxy/vless/outbound/safe_preconnect.go' 'proxy/vless/outbound/safe_preconnect_test.go'
         NativeCheck 'Format native patch'
     } finally { Pop-Location }
-    & $go.Source mod edit '-replace=github.com/xtls/xray-core=./xray-local'
+    & $goExe mod edit '-replace=github.com/xtls/xray-core=./xray-local'
     NativeCheck 'Select patched module'
 
     # Use the same verified routing assets as the stock AAR; never change DNS/routing data.
@@ -78,11 +112,11 @@ try {
     $env:ANDROID_NDK_HOME = $ndk
     $env:ANDROID_NDK_ROOT = $ndk
     $env:GOBIN = Join-Path $work 'bin'
-    $env:PATH = "$env:GOBIN;$oldPath"
+    $env:PATH = "$env:GOBIN;$env:GOROOT\bin;$oldPath"
     $mobile = 'v0.0.0-20261117202452-47699113848a'
-    & $go.Source install "golang.org/x/mobile/cmd/gomobile@$mobile" "golang.org/x/mobile/cmd/gobind@$mobile"
+    & $goExe install "golang.org/x/mobile/cmd/gomobile@$mobile" "golang.org/x/mobile/cmd/gobind@$mobile"
     NativeCheck 'Install pinned gomobile tools'
-    & $go.Source test github.com/xtls/xray-core/proxy/vless/outbound -run '^TestSafePreconnect' -count=1 | Out-Host
+    & $goExe test github.com/xtls/xray-core/proxy/vless/outbound -run '^TestSafePreconnect' -count=1 | Out-Host
     NativeCheck 'Native preconnect regression tests'
     $mobileExe = Join-Path $env:GOBIN 'gomobile.exe'
     $tmpAar = Join-Path $work 'libv2ray.aar'
@@ -104,5 +138,7 @@ try {
     $env:GOBIN = $oldGobin
     $env:ANDROID_NDK_HOME = $oldNdk
     $env:ANDROID_NDK_ROOT = $oldNdkRoot
+    $env:GOROOT = $oldGoRoot
+    $env:GOTOOLCHAIN = $oldGoToolchain
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }
