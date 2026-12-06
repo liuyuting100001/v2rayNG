@@ -1,6 +1,5 @@
 package com.v2ray.ang.ui.mobile.main.component
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +29,8 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
@@ -402,22 +403,25 @@ private fun ServerListItem(
     }
     var menuOpen by remember(row.guid) { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
-    Surface(
+    SegmentedListItem(
+        selected = isSelected,
         onClick = { actions.select(row.guid) },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = if (doubleColumnDisplay) 8.dp else 16.dp, vertical = 4.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = if (doubleColumnDisplay) 8.dp else 16.dp, vertical = 2.dp)
             .semantics { if (selectedStateDescription != null) stateDescription = selectedStateDescription },
-        color = if (isSelected) scheme.primaryContainer else scheme.surface,
-        contentColor = if (isSelected) scheme.onPrimaryContainer else scheme.onSurface,
-        shape = MaterialTheme.shapes.large,
-        border = if (isSelected) null else BorderStroke(1.dp, scheme.outlineVariant)
+        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = scheme.surfaceContainerLow,
+            selectedContainerColor = scheme.primaryContainer,
+            selectedContentColor = scheme.onPrimaryContainer
+        )
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 12.dp),
+        Column(Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(row.remarks, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Box {
-                    FilledTonalIconButton(onClick = { menuOpen = true }, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { menuOpen = true }, shapes = IconButtonDefaults.shapes()) {
                         Icon(painterResource(R.drawable.ic_more_vert_24dp), stringResource(R.string.acc_more))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
