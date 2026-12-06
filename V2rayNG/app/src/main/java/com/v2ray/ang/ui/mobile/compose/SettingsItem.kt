@@ -105,7 +105,11 @@ private fun SettingsItemRow(
         { Text(summary, style = MaterialTheme.typography.bodyMedium, color = if (enabled) scheme.onSurfaceVariant else scheme.onSurface.copy(alpha = 0.38f)) }
     }
     val leading: (@Composable () -> Unit)? = icon?.let { painter ->
-        { Icon(painter = painter, contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(24.dp)) }
+        {
+            ExpressiveIdentityMark(tone = segmentIndex, size = 36.dp, enabled = enabled) { ink ->
+                Icon(painter = painter, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+            }
+        }
     }
     val endContent = trailing ?: if (checked == null && onClick != null) {
         @Composable {

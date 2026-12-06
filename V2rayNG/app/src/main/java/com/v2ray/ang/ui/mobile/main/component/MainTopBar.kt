@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -58,15 +60,22 @@ fun MainTopBar(
     )
     if (sheet != 0) {
         val import = sheet == 1
+        // Keep the menu a secondary surface, with a bounded independently scrollable list.
+        val maxListHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.50f - 100.dp).coerceAtLeast(80.dp)
         ModalBottomSheet(
             onDismissRequest = { sheet = 0 },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f)
         ) {
             Text(stringResource(if (import) R.string.local_menu_add_title else R.string.local_menu_actions_title),
                 style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
-            LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = maxListHeight),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 if (import) {
                     item { MenuSectionTitle(R.string.local_menu_import_section) }
                     itemsIndexed(ImportMenuAction.entries.take(3)) { index, item ->
@@ -107,9 +116,9 @@ internal fun SheetMenuRow(label: String, index: Int, count: Int, destructive: Bo
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shapes = ListItemDefaults.segmentedShapes(index = index, count = count),
-        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Text(label, style = MaterialTheme.typography.titleMedium,
+        Text(label, style = MaterialTheme.typography.bodyLarge,
             color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
     }
 }

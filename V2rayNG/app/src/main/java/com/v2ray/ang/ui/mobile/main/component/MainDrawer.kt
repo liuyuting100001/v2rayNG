@@ -109,7 +109,7 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
             }
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 primaryDrawerItems.forEachIndexed { index, item ->
                     SettingsOverviewRow(
@@ -128,8 +128,8 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
                     SettingsOverviewRow(
                         title = stringResource(R.string.local_privacy_policy_title),
                         summary = stringResource(R.string.local_settings_privacy_summary),
-                        iconRes = R.drawable.ic_per_apps_24dp,
-                        tone = 2,
+                        iconRes = R.drawable.ic_privacy_24dp,
+                        tone = 5,
                         onClick = open,
                     )
                 }
@@ -137,7 +137,7 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
             val secondaryItems = drawerItems.drop(primaryDrawerItems.size)
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 secondaryItems.forEachIndexed { index, item ->
                     SettingsOverviewRow(
@@ -146,7 +146,7 @@ fun MainDrawerContent(drawerState: DrawerState, onPrivacyClick: (() -> Unit)? = 
                         iconRes = item.iconRes,
                         first = index == 0,
                         last = index == secondaryItems.lastIndex,
-                        tone = 1,
+                        tone = 6 + index,
                         onClick = { onNavigate(item) },
                     )
                 }

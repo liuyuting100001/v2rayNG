@@ -257,17 +257,27 @@ fun SettingsScreen(
                         Triple("observatorySettingsExpanded", R.string.local_settings_observatory_summary, R.drawable.ic_logcat_24dp)
                     ),
                     listOf(
-                        Triple("privacy", R.string.local_settings_privacy_summary, R.drawable.ic_per_apps_24dp),
+                        Triple("privacy", R.string.local_settings_privacy_summary, R.drawable.ic_privacy_24dp),
                         Triple("advancedSettingsExpanded", R.string.local_settings_advanced_summary, R.drawable.ic_settings_24dp)
                     )
                 )
-                overviewGroups.forEachIndexed { groupIndex, group ->
+                overviewGroups.forEach { group ->
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         group.forEachIndexed { index, (key, description, icon) ->
                             val title = if (key == "privacy") R.string.local_privacy_policy_title
                                 else categories.first { it.first == key }.second
                             SettingsOverviewRow(title = stringResource(title), summary = stringResource(description),
-                                iconRes = icon, first = index == 0, last = index == group.lastIndex, tone = groupIndex,
+                                iconRes = icon, first = index == 0, last = index == group.lastIndex, tone = when (key) {
+                                    "modeSettingsExpanded" -> 2
+                                    "vpnSettingsExpanded" -> 1
+                                    "coreSettingsExpanded" -> 0
+                                    "uiSettingsExpanded" -> 3
+                                    "muxSettingsExpanded" -> 4
+                                    "fragmentSettingsExpanded" -> 8
+                                    "observatorySettingsExpanded" -> 9
+                                    "privacy" -> 5
+                                    else -> 7
+                                },
                                 onClick = { if (key == "privacy") showPrivacyPanel = true else selectedCategory = key })
                         }
                     }

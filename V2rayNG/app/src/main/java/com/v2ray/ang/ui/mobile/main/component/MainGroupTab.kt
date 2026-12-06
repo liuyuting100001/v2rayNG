@@ -21,8 +21,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.toShape
+import com.v2ray.ang.ui.mobile.compose.ExpressiveIdentityMark
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -234,31 +233,8 @@ private fun GroupTabItem(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SubscriptionGroupMark(groupId: String, label: String, compact: Boolean = false) {
-    val colors = MaterialTheme.colorScheme
-    val index = Math.floorMod(groupId.hashCode(), 6)
-    val shape = when (index) {
-        0 -> MaterialShapes.Circle.toShape()
-        1 -> MaterialShapes.Cookie4Sided.toShape()
-        2 -> MaterialShapes.Clover4Leaf.toShape()
-        3 -> MaterialShapes.Square.toShape()
-        4 -> MaterialShapes.Cookie6Sided.toShape()
-        else -> MaterialShapes.Arch.toShape()
-    }
-    val background = when (index % 3) {
-        0 -> colors.primaryContainer
-        1 -> colors.secondaryContainer
-        else -> colors.tertiaryContainer
-    }
-    val foreground = when (index % 3) {
-        0 -> colors.onPrimaryContainer
-        1 -> colors.onSecondaryContainer
-        else -> colors.onTertiaryContainer
-    }
-    Box(
-        modifier = Modifier.size(if (compact) 24.dp else 28.dp).clip(shape).background(background),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(label.trim().take(1).uppercase(), color = foreground,
+    ExpressiveIdentityMark(tone = groupId.hashCode(), size = if (compact) 24.dp else 28.dp) { ink ->
+        Text(label.trim().take(1).uppercase(), color = ink,
             style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
