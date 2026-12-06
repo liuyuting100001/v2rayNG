@@ -52,9 +52,18 @@ if (!(Test-Path -LiteralPath (Join-Path $ndk 'source.properties'))) {
     $manager = $manager | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
     if (!$manager) { throw 'Android SDK command-line tools are missing; cannot install the required NDK.' }
     Write-Host 'Installing Android NDK 29.0.14206865 (one-time)...'
-    & $manager "--sdk_root=$Sdk" --install 'ndk;29.0.14206865' | Out-Host
-    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath (Join-Path $ndk 'source.properties'))) {
-        throw 'NDK installation failed. Check SDK connectivity and accepted Android SDK licenses.'
+    # Windows PowerShell 5.1 / cmd.exe can split the semicolon in SDK package IDs.
+    # sdkmanager's documented package-file mode avoids passing that ID on the command line.
+    $packageFile = Join-Path $Cache ("ndk-packages-" + [Guid]::NewGuid().ToString('N') + ".txt")
+    try {
+        [IO.File]::WriteAllText($packageFile, "ndk;29.0.14206865" + [Environment]::NewLine, [Text.Encoding]::ASCII)
+        & $manager "--sdk_root=$Sdk" "--package_file=$packageFile" | Out-Host
+        $installExit = $LASTEXITCODE
+        if ($installExit -ne 0 -or !(Test-Path -LiteralPath (Join-Path $ndk 'source.properties'))) {
+            throw "NDK installation failed (sdkmanager exit $installExit); expected $ndk. See SDK manager output above."
+        }
+    } finally {
+        Remove-Item -LiteralPath $packageFile -Force -ErrorAction SilentlyContinue
     }
 }
 $work = Join-Path $Cache ("preconnect-work-" + [Guid]::NewGuid().ToString('N'))
