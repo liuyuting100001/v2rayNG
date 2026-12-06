@@ -208,4 +208,32 @@ class RootProxyManagerTest {
         assertTrue(script.contains("Table does not exist"))
         assertTrue(script.contains("route show table"))
     }
+
+    @Test
+    fun `IPv6 DNS redirect preserves carrier and loopback while protecting both DNS transports`() {
+        val nat = RootProxyManager.buildV6DnsPolicy("nat", 10765, false, false,
+            emptyList(), false, listOf("rmnet_data1"))
+        val guard = RootProxyManager.buildV6DnsPolicy("filter", 10765, false, false,
+            emptyList(), false, listOf("rmnet_data1"))
+        for (script in listOf(nat, guard)) {
+            assertTrue(script.contains("-o lo -j RETURN"))
+            assertTrue(script.contains("-o rmnet_data1 -j RETURN"))
+            assertTrue(script.contains("--uid-owner 1001 -j RETURN"))
+            assertFalse(script.contains("--uid-owner 1000 -j RETURN"))
+            assertTrue(script.contains("-I OUTPUT 1 -j CORE_DNS_OUT"))
+            assertFalse(script.contains("--dport 5353"))
+            assertFalse(script.contains("-F OUTPUT"))
+        }
+        for (proto in listOf("tcp", "udp")) {
+            assertTrue(nat.contains("-p $proto --dport 53 -j REDIRECT --to-ports 10553"))
+            assertTrue(guard.contains("-p $proto --dport 53 -j REJECT"))
+        }
+        val bypass = RootProxyManager.buildV6DnsPolicy("nat", 10765, true, true,
+            listOf("10420"), false, emptyList())
+        assertTrue(bypass.indexOf("--uid-owner 10420 -j RETURN") < bypass.indexOf("--dport 53"))
+        val cleanup = RootCleanupPolicy.removeOwnedFirewall("utun7788", "CORE_FILTER", "CORE6_FILTER",
+            "CORE_DNS_OUT", "CORE_DNS", "CORE_FWD", "CORE6_FWD", "CORE6_PRE")
+        assertTrue(cleanup.contains("remove_owned_chain ip6tables filter OUTPUT CORE_DNS_OUT"))
+        assertTrue(cleanup.contains("remove_owned_chain ip6tables nat OUTPUT CORE_DNS_OUT"))
+    }
 }
