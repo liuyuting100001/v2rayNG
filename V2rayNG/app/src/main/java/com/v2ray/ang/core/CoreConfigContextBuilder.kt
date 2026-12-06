@@ -228,8 +228,7 @@ object CoreConfigContextBuilder {
      *
      * outbounds are normalized into three tags only: proxy / direct / block.
      */
-    private fun collectRoutingDomainRulesForDns(): List<CoreConfigContext.RoutingDomainRule> {
-        val rulesetItems = MmkvManager.decodeRoutingRulesets() ?: return emptyList()
+    private fun collectRoutingDomainRulesForDns(rulesetItems: List<RulesetItem>): List<CoreConfigContext.RoutingDomainRule> {
         val result = mutableListOf<CoreConfigContext.RoutingDomainRule>()
 
         rulesetItems
@@ -253,8 +252,8 @@ object CoreConfigContextBuilder {
         return result
     }
 
-    private fun calculateRoutingRegionForDns(): String? {
-        val rulesetItems = MmkvManager.decodeRoutingRulesets()?.filter { it.enabled } ?: return null
+    private fun calculateRoutingRegionForDns(routingRules: List<RulesetItem>): String? {
+        val rulesetItems = routingRules.filter { it.enabled }
         if (rulesetItems.size < 2) {
             return null
         }
