@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.mobile
 
+import androidx.compose.foundation.layout.Arrangement
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
@@ -177,6 +178,8 @@ fun BackupScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             SettingsMenuItem(
                 icon = painterResource(R.drawable.ic_backup_24dp),

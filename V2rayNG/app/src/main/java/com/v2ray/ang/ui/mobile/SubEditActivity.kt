@@ -185,7 +185,8 @@ fun SubEditScreen(
                 .verticalScroll(scrollState)
                 .verticalScrollbar(scrollState)
                 .padding(vertical = 8.dp)
-                .padding(bottom = 36.dp)
+                .padding(bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             FormTextField(
                 label = stringResource(R.string.sub_setting_remarks),
@@ -204,12 +205,16 @@ fun SubEditScreen(
             FormTextField(stringResource(R.string.sub_setting_request_headers), requestHeaders, { requestHeaders = it })
             FormTextField(stringResource(R.string.sub_setting_filter), filter, { filter = it })
             SettingsSwitchItem(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                icon = painterResource(R.drawable.ic_subscriptions_24dp),
                 title = stringResource(R.string.sub_setting_enable),
                 checked = enabled,
                 onCheckedChange = { enabled = it }
             )
 
             SettingsSwitchItem(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                icon = painterResource(R.drawable.ic_refresh_24dp),
                 title = stringResource(R.string.sub_auto_update),
                 checked = autoUpdate,
                 onCheckedChange = { autoUpdate = it }
@@ -225,6 +230,8 @@ fun SubEditScreen(
             )
 
             SettingsSwitchItem(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                icon = painterResource(R.drawable.ic_lock_24dp),
                 title = stringResource(R.string.sub_allow_insecure_url),
                 checked = allowInsecureUrl,
                 onCheckedChange = { allowInsecureUrl = it }

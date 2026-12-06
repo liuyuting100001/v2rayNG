@@ -76,7 +76,11 @@ fun MainBottomBar(
             ) {
                 Column(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(shape = CircleShape, color = if (isRunning) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline, modifier = Modifier.size(8.dp)) {}
+                    Surface(shape = CircleShape, color = when {
+                        testResult != null && testResult.delayMillis < 0 -> MaterialTheme.colorScheme.error
+                        isRunning -> Color(0xFF70E7CB)
+                        else -> MaterialTheme.colorScheme.outline
+                    }, modifier = Modifier.size(8.dp)) {}
                     Text(title, style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.mobile
 
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import com.v2ray.ang.ui.mobile.compose.ExpressiveIdentityMark
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -26,7 +28,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
@@ -319,6 +321,7 @@ internal fun UserAssetScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun UserAssetItem(
     item: AssetUrlCache,
@@ -346,6 +349,9 @@ private fun UserAssetItem(
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        ExpressiveIdentityMark(tone = 3, size = 36.dp) { ink ->
+            Icon(painterResource(R.drawable.ic_file_24dp), null, tint = ink, modifier = Modifier.size(20.dp))
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -366,7 +372,7 @@ private fun UserAssetItem(
             )
             if (isDownloading) {
                 Spacer(modifier = Modifier.height(4.dp))
-                LinearProgressIndicator(
+                LinearWavyProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 2.dp),

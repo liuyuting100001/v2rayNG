@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.mobile
 
+import com.v2ray.ang.ui.mobile.main.component.SubscriptionGroupMark
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
@@ -180,6 +181,8 @@ fun SubSettingScreen(
                                     .padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                SubscriptionGroupMark(groupId = subCache.guid, label = subCache.subscription.remarks)
+                                Spacer(Modifier.width(8.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = subCache.subscription.remarks,
@@ -199,11 +202,13 @@ fun SubSettingScreen(
                                     }
                                 }
 
-                                Column(
-                                    horizontalAlignment = Alignment.End,
-                                    modifier = Modifier.padding(start = 8.dp)
-                                ) {
-                                    Row {
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Spacer(Modifier.weight(1f))
                                         if (subCache.subscription.url.isNotEmpty()) {
                                             IconButton(onClick = {
                                                 pendingUpdateSubId = subCache.guid
@@ -238,8 +243,7 @@ fun SubSettingScreen(
                                                 contentDescription = stringResource(R.string.acc_delete)
                                             )
                                         }
-                                    }
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(Modifier.width(4.dp))
                                     Switch(
                                         checked = subCache.subscription.enabled,
                                         onCheckedChange = { checked ->
@@ -247,13 +251,11 @@ fun SubSettingScreen(
                                             updated.enabled = checked
                                             viewModel.update(subCache.guid, updated)
                                         },
-                                        modifier = Modifier.scale(0.7f),
                                         colors = SwitchDefaults.colors(
                                             checkedThumbColor = MaterialTheme.colorScheme.onSecondary,
                                             checkedTrackColor = MaterialTheme.colorScheme.secondary
                                         )
                                     )
-                                }
                             }
 
                             Spacer(modifier = Modifier.height(6.dp))

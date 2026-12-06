@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.mobile
 
+import androidx.compose.foundation.layout.Arrangement
 import android.app.Activity
 import android.os.Bundle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -217,7 +218,8 @@ fun RoutingEditScreen(
                 .imePadding()
                 .verticalScroll(scrollState)
                 .verticalScrollbar(scrollState)
-                .padding(vertical = 8.dp)
+                .padding(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             FormTextField(
                 label = stringResource(R.string.sub_setting_remarks),
@@ -226,6 +228,8 @@ fun RoutingEditScreen(
                 isError = isRemarksError
             )
             SettingsSwitchItem(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                icon = painterResource(R.drawable.ic_lock_24dp),
                 title = stringResource(R.string.routing_settings_locked),
                 checked = locked,
                 onCheckedChange = { locked = it }

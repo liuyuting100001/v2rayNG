@@ -1,5 +1,6 @@
 package com.v2ray.ang.ui.mobile
 
+import com.v2ray.ang.ui.mobile.compose.ExpressiveIdentityMark
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
@@ -255,6 +256,10 @@ private fun RoutingRulesetItem(
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        ExpressiveIdentityMark(tone = 2, size = 36.dp) { ink ->
+            Icon(painterResource(R.drawable.ic_routing_24dp), null, tint = ink, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
