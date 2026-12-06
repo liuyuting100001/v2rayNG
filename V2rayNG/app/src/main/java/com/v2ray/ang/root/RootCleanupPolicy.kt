@@ -117,6 +117,7 @@ remove_owned_chain() {
             appendLine("read_owned_table $fw filter")
             if (fw == "ip6tables") {
                 appendLine("remove_owned_chain $fw filter OUTPUT $ipv6Blackhole")
+                appendLine("remove_owned_chain $fw filter OUTPUT $dnsOut")
                 appendLine("remove_owned_chain $fw filter FORWARD $v6Forward")
             } else {
                 appendLine("remove_owned_chain $fw filter FORWARD $tetherForward")
