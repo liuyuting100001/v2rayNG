@@ -72,4 +72,7 @@
     <string name="local_menu_connection_section">连接与测试</string>
     <string name="local_menu_manage_section">管理配置</string>
     <string name="local_menu_retest">重新测试</string>
+    <string name="local_privacy_preconnect">快速连接（实验性）</string>
+    <string name="local_privacy_preconnect_help">使用期间提前准备一条短寿命代理连接；没有可用连接时立即正常连接。适用于兼容的 VLESS REALITY 节点。</string>
+    <string name="local_privacy_preconnect_unavailable">需要包含预连接修复的本地 Xray 核心。</string>
 </resources>
