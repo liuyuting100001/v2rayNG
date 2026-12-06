@@ -105,6 +105,7 @@ data class V2rayConfig(
             var reserved: List<Int>? = null,
             var mtu: Int? = null,
             var remoteDNS: List<String>? = null,
+            var testpre: Int? = null,
         ) {
             data class WireGuardBean(
                 var publicKey: String = "",
