@@ -5,6 +5,7 @@ import android.text.TextUtils
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.dto.ConfigResult
 import com.v2ray.ang.dto.CoreConfigContext
 import com.v2ray.ang.dto.V2rayConfig
@@ -50,7 +51,18 @@ object CoreConfigManager {
                 }
                 return buildV2rayCustomConfig(configContext)
             }
-            return toConfigResult(configContext, buildUnifiedConfig(configContext))
+            val runtime = buildUnifiedConfig(configContext)
+            if (configContext.resolvedOutbounds.size == 1) {
+                val selected = configContext.resolvedOutbounds.first()
+                if (selected.resolvedType == CoreResolvedType.NORMAL &&
+                    selected.entry.profile.configType == EConfigType.VLESS &&
+                    selected.entry.profile.browserDialerMode.isNullOrBlank()) {
+                    configureSafePreconnect(runtime.outbounds.firstOrNull { it.tag == AppConfig.TAG_PROXY },
+                        BuildConfig.LOCAL_SAFE_PRECONNECT,
+                        MmkvManager.decodeSettingsBool(AppConfig.PREF_SAFE_PRECONNECT, true))
+                }
+            }
+            return toConfigResult(configContext, runtime)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Failed to get V2ray config", e)
             return ConfigResult(
@@ -59,6 +71,19 @@ object CoreConfigManager {
                 errorMessage = "Failed to get V2ray config: ${e.message ?: e.javaClass.simpleName}"
             )
         }
+    }
+
+    // Only direct-to-server RAW/TCP REALITY on the patched native core is eligible.
+    // Never inject the experimental upstream pool into stock builds or speed tests.
+    internal fun configureSafePreconnect(outbound: V2rayConfig.OutboundBean?, patched: Boolean, enabled: Boolean) {
+        if (outbound == null || outbound.protocol != "vless") return
+        val settings = outbound.settings ?: return
+        val stream = outbound.streamSettings
+        settings.testpre = if (patched && enabled && stream?.security == "reality" &&
+            stream.network in listOf("tcp", "raw") &&
+            outbound.mux?.enabled != true && outbound.sendThrough.isNullOrBlank() &&
+            stream.sockopt?.dialerProxy.isNullOrBlank() &&
+            (settings.encryption.isNullOrBlank() || settings.encryption == "none")) 1 else null
     }
 
     /**
