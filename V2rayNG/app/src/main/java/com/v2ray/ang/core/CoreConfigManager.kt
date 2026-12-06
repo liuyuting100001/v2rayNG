@@ -971,7 +971,7 @@ object CoreConfigManager {
         val remoteDns = if (secureDns) {
             ManagedDnsPolicy.encryptedResolvers()
         } else SettingsManager.getRemoteDnsServers()
-        val lastRule = MmkvManager.decodeRoutingRulesets()?.lastOrNull { it.enabled }
+        val lastRule = configContext.routingRules.lastOrNull { it.enabled }
         val cnBlacklist = lastRule?.outboundTag == AppConfig.TAG_DIRECT &&
             lastRule.port == "0-65535" && lastRule.ip.isNullOrEmpty() && lastRule.domain.isNullOrEmpty() &&
             lastRule.protocol.isNullOrEmpty() && lastRule.process.isNullOrEmpty() && lastRule.network.isNullOrBlank() &&
@@ -1340,8 +1340,7 @@ object CoreConfigManager {
             MmkvManager.decodeSettingsString(AppConfig.PREF_ROUTING_DOMAIN_STRATEGY)
                 ?: "AsIs"
 
-        val rulesetItems = MmkvManager.decodeRoutingRulesets()
-        rulesetItems?.forEach { key ->
+        configContext.routingRules.forEach { key ->
             appendRoutingUserRule(configContext, key, v2rayConfig, policyGroupBalancerTags)
         }
     }
