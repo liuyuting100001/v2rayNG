@@ -8,14 +8,9 @@ $log = Join-Path ([Environment]::GetFolderPath('Desktop')) 'v2rayNG-LocalBuild.t
 Start-Transcript -Path $log -Force
 try {
     function Show-Stage([int]$completed, [string]$name) {
-        $total = 7
-        $width = 28
-        $filled = [int][Math]::Floor($width * $completed / $total)
-        $bar = ([string][char]0x2588 * $filled) + ([string][char]0x2591 * ($width - $filled))
         $elapsed = $overallTimer.Elapsed.ToString('mm\:ss')
-        Write-Host ""
-        $percent = [int][Math]::Floor(100 * $completed / $total)
-        Write-Host ("  [{0}] {1,3}% | {2}/{3} | {4} | {5}" -f $bar,$percent,$completed,$total,$elapsed,$name) -ForegroundColor Cyan
+        if ($completed -eq 7) { return }
+        Write-Host ("  [{0}/7] {1}  ({2})" -f ($completed + 1),$name,$elapsed) -ForegroundColor Cyan
     }
     Show-Stage 0 '检测 Android SDK 与 Java'
     function Check-Exit([string]$step) {
@@ -170,24 +165,33 @@ try {
         Set-Location -LiteralPath $project -ErrorAction Stop
         $ErrorActionPreference = 'Continue'
         $global:LASTEXITCODE = $null
-        & .\gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=plain --stacktrace -PABI_FILTERS=arm64-v8a 2>&1 |
-            ForEach-Object { $_.ToString() } |
-            Out-File -LiteralPath $output -Encoding UTF8 -Append -Width 4096
-        $code = $LASTEXITCODE
+        # Flush each actual output line; the monitor never has to wait for Out-File's buffer.
+        $writer = New-Object IO.StreamWriter($output, $true, (New-Object Text.UTF8Encoding($false)))
+        $writer.AutoFlush = $true
+        try {
+            & .\gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=plain --stacktrace -PABI_FILTERS=arm64-v8a 2>&1 |
+                ForEach-Object { $writer.WriteLine($_.ToString()) }
+            $code = $LASTEXITCODE
+        } finally { $writer.Dispose() }
         if ($null -eq $code) { throw 'Gradle did not return a native exit code' }
         [pscustomobject]@{ GradleExit = [int]$code }
     }
     $frames = @('|','/','-','\')
     $frame = 0
-    $lastTask = '初始化 Gradle'
+    $lastTask = 'Gradle initializing'
     $taskCount = 0
-    $lastStatus = ''
-    $lastRender = -10.0
-    $interactive = $false
+    $live = $false
+    $liveLength = 0
+    $originalColor = $null
+    # Keep animation outside the PowerShell host/transcript. Use actual visible width,
+    # ASCII task names and explicit cursor movement; never write the last console cell.
     try {
-        $interactive = -not [Console]::IsOutputRedirected -and [Console]::BufferWidth -gt 24
+        if (-not [Console]::IsOutputRedirected -and [Console]::WindowWidth -ge 30) {
+            $originalColor = [Console]::ForegroundColor
+            [Console]::CursorLeft = 0
+            $live = $true
+        }
     } catch { }
-    Write-Host '  正在构建 APK；任务数量与当前任务实时更新。' -ForegroundColor Cyan
     try {
         while ($job.State -in @('NotStarted','Running','Blocked')) {
             $lines = @(Get-Content -LiteralPath $gradleLog -ErrorAction SilentlyContinue)
@@ -196,22 +200,26 @@ try {
                 $lastTask = $tasks[-1] -replace '^> Task :app:', ''
                 $taskCount = @($tasks | ForEach-Object { ($_ -split ' ')[2] } | Sort-Object -Unique).Count
             }
-            $seconds = $buildTimer.Elapsed.TotalSeconds
-            $status = '{0}  {1} | Tasks: {2} | {3}' -f $frames[$frame % $frames.Count],$buildTimer.Elapsed.ToString('mm\:ss'),$taskCount,$lastTask
-            if ($interactive) {
+            if ($live) {
                 try {
-                    $width = [Math]::Max(20,[Console]::BufferWidth - 2)
+                    $width = [Math]::Min([Console]::WindowWidth,[Console]::BufferWidth) - 2
+                    if ($width -lt 20) { throw 'Console too narrow' }
+                    $status = '  {0} {1}  |  Tasks: {2}  |  {3}' -f $frames[$frame % $frames.Count],$buildTimer.Elapsed.ToString('mm\:ss'),$taskCount,$lastTask
+                    $status = $status -replace '[^\x20-\x7E]', '?'
                     $visible = $status.Substring(0,[Math]::Min($width,$status.Length))
-                    [Console]::Write(([string][char]13) + $visible.PadRight($width))
-                } catch { $interactive = $false }
-            }
-            if (!$interactive -and ($lastTask -ne $lastStatus -or $seconds - $lastRender -ge 5)) {
-                Write-Host $status -ForegroundColor Cyan
-                $lastStatus = $lastTask
-                $lastRender = $seconds
+                    $pad = [Math]::Min($width,[Math]::Max($liveLength,$visible.Length))
+                    [Console]::CursorLeft = 0
+                    [Console]::ForegroundColor = [ConsoleColor]::Cyan
+                    [Console]::Write($visible.PadRight($pad))
+                    $liveLength = $visible.Length
+                } catch {
+                    # No spinner fallback in redirected/unsupported hosts: retain clean logs.
+                    try { [Console]::WriteLine() } catch { }
+                    $live = $false
+                }
             }
             $frame++
-            Start-Sleep -Milliseconds 250
+            Start-Sleep -Milliseconds 400
         }
         $result = @(Receive-Job -Job $job -ErrorAction Stop)
         if ($job.State -ne 'Completed' -or $result.Count -ne 1 -or $null -eq $result[0].GradleExit) {
@@ -219,10 +227,19 @@ try {
         }
         $gradleExit = [int]$result[0].GradleExit
     } finally {
-        if ($interactive) { [Console]::WriteLine() }
+        if ($live) {
+            try {
+                [Console]::CursorLeft = 0
+                [Console]::Write((' ' * [Math]::Min($liveLength,[Math]::Max(0,[Console]::WindowWidth - 2))))
+                [Console]::CursorLeft = 0
+            } catch { try { [Console]::WriteLine() } catch { } }
+        }
+        if ($null -ne $originalColor) {
+            try { [Console]::ForegroundColor = $originalColor } catch { }
+        }
         if ($job.State -in @('NotStarted','Running','Blocked')) { Stop-Job -Job $job -ErrorAction SilentlyContinue }
         Remove-Job -Job $job -Force -ErrorAction SilentlyContinue
-        Write-Host "Gradle 日志：$gradleLog"
+        # Full output remains in the separate Gradle log.
     }
     if ($gradleExit -ne 0) {
         Write-Host "编译失败（退出码 $gradleExit）" -ForegroundColor Red
@@ -297,5 +314,6 @@ try {
 } finally {
     Remove-Item Env:V2NG_SIGN_PASS -ErrorAction SilentlyContinue
     Stop-Transcript
-    Write-Host "Log: $log"
+    Write-Host "构建日志：$log"
+    if ($gradleLog) { Write-Host "Gradle 日志：$gradleLog" }
 }
