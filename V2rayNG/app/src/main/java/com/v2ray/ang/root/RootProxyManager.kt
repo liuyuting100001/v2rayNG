@@ -257,6 +257,20 @@ object RootProxyManager {
                     // v6 disabled: blackhole native v6 egress for the captured apps so they
                     // fall back to v4-through-proxy, matching what a v4-only VpnService does.
                     append(batchOwnedChain(buildV6Blackhole(appUid, perAppEnabled, bypassApps, selectedUids, carrierInterfaces), "ip6tables", "filter", AppConfig.ROOT_V6_CHAIN))
+                    if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)) {
+                        appendLine("echo 'ROOT_STAGE: IPv6 DNS relay'")
+                        // Verify that the generated core has bound both local transports before
+                        // redirecting the system resolver. Unsupported kernels fail startup
+                        // rather than silently claiming that plaintext DNS is protected.
+                        val relayPort = RootPrivacyPolicy.IPV6_DNS_RELAY_PORT
+                        appendLine("ss -lnt | grep -Eq '(^|[[:space:]])(\\[::1\\]|::1):$relayPort([[:space:]]|$)' || exit 1")
+                        appendLine("ss -lnu | grep -Eq '(^|[[:space:]])(\\[::1\\]|::1):$relayPort([[:space:]]|$)' || exit 1")
+                        for (table in listOf("nat", "filter")) {
+                            append(batchOwnedChain(buildV6DnsPolicy(table, appUid, perAppEnabled,
+                                bypassApps, selectedUids, lanShare, carrierInterfaces),
+                                "ip6tables", table, AppConfig.ROOT_DNS_OUT_CHAIN, first = true))
+                        }
+                    }
                 }
                 if (MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) {
                     appendLine("echo 'ROOT_STAGE: final egress guard'")
@@ -502,6 +516,41 @@ object RootProxyManager {
             appendLine("ip6tables -t filter -D OUTPUT -j $chain 2>/dev/null || true")
             appendLine("ip6tables -t filter -A OUTPUT -j $chain")
         }
+    }
+
+
+    /**
+     * Only intercept ordinary unicast DNS on IPv6 in protected IPv4-only sessions.
+     * REDIRECT uses ::1, not an upstream IPv6 route. The separate filter chain
+     * catches untranslated port-53 packets even if CORE6_FILTER is externally
+     * amended with system UID exemptions. Preserve IMS, loopback, mDNS and DHCP.
+     */
+    internal fun buildV6DnsPolicy(
+        table: String, appUid: Int, perAppEnabled: Boolean, bypassApps: Boolean,
+        selectedUids: List<String>, lanShare: Boolean, carrierInterfaces: List<String>
+    ): String = buildString {
+        require(table == "nat" || table == "filter")
+        val chain = AppConfig.ROOT_DNS_OUT_CHAIN
+        val prefix = "ip6tables -t $table"
+        appendLine("$prefix -N $chain 2>/dev/null || true")
+        appendLine("$prefix -F $chain")
+        appendLine("$prefix -A $chain -o lo -j RETURN")
+        appendLine("$prefix -A $chain -m owner --uid-owner $appUid -j RETURN")
+        // Keep telephony and the restricted carrier interfaces outside ordinary DNS interception.
+        appendLine("$prefix -A $chain -m owner --uid-owner 1001 -j RETURN")
+        append(RootPrivacyPolicy.carrierReturns("ip6tables", table, chain, carrierInterfaces))
+        if (!lanShare) appendLine("$prefix -A $chain -m owner --uid-owner ${AppConfig.ROOT_DNS_TETHER_UID} -j RETURN")
+        if (perAppEnabled && bypassApps) {
+            selectedUids.forEach { appendLine("$prefix -A $chain -m owner --uid-owner $it -j RETURN") }
+        }
+        val action = if (table == "nat") "-j REDIRECT --to-ports ${RootPrivacyPolicy.IPV6_DNS_RELAY_PORT}"
+            else "-j REJECT --reject-with icmp6-adm-prohibited"
+        for (proto in listOf("udp", "tcp")) {
+            appendLine("$prefix -A $chain -p $proto --dport 53 $action")
+        }
+        appendLine("$prefix -D OUTPUT -j $chain 2>/dev/null || true")
+        appendLine("$prefix -I OUTPUT 1 -j $chain")
+        appendLine("$prefix -C OUTPUT -j $chain")
     }
 
     // -------------------------------------------------- LAN / tethering sharing
