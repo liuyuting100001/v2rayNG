@@ -97,10 +97,35 @@ try {
     Get-ChildItem -LiteralPath $core -Recurse -File | Where-Object IsReadOnly | ForEach-Object { $_.IsReadOnly = $false }
     Push-Location $core
     try {
-        & git apply --check $patch
-        NativeCheck 'Check pinned patch'
-        & git apply $patch
-        NativeCheck 'Apply pinned patch'
+        # Use a dedicated Git root and a normalized patch file. Never apply against
+        # a parent repository or silently accept a mismatched upstream source.
+        & git init --quiet .
+        NativeCheck 'Initialize isolated native source repository'
+        $normalizedPatch = Join-Path $work 'xray-safe-preconnect.normalized.patch'
+        $patchText = [IO.File]::ReadAllText($patch).Replace("`r`n", "`n").TrimEnd("`r", "`n") + "`n"
+        [IO.File]::WriteAllText($normalizedPatch, $patchText, (New-Object System.Text.UTF8Encoding($false)))
+        function Apply-NativePatch([bool]$CheckOnly) {
+            $oldPreference = $ErrorActionPreference
+            try {
+                $ErrorActionPreference = 'Continue'
+                $gitArgs = @('-c', 'core.autocrlf=false', 'apply', '--recount', '--verbose')
+                if ($CheckOnly) { $gitArgs += '--check' }
+                $gitArgs += $normalizedPatch
+                $messages = & git @gitArgs 2>&1
+                $code = $LASTEXITCODE
+                $messages | ForEach-Object { Write-Host $_.ToString() }
+                if ($code -ne 0) {
+                    throw "Native patch failed (check=$CheckOnly, exit=$code): $($messages -join ' | ')"
+                }
+            } finally { $ErrorActionPreference = $oldPreference }
+        }
+        Apply-NativePatch $true
+        Apply-NativePatch $false
+        if (!(Test-Path -LiteralPath 'proxy/vless/outbound/safe_preconnect.go') -or
+            !(Test-Path -LiteralPath 'proxy/vless/outbound/safe_preconnect_test.go') -or
+            !(Select-String -LiteralPath 'proxy/vless/outbound/outbound.go' -SimpleMatch 'h.prePool.take()' -Quiet)) {
+            throw 'Native patch verification failed: expected files or handler changes missing.'
+        }
         & (Join-Path $env:GOROOT 'bin\gofmt.exe') -w 'proxy/vless/outbound/outbound.go' 'proxy/vless/outbound/safe_preconnect.go' 'proxy/vless/outbound/safe_preconnect_test.go'
         NativeCheck 'Format native patch'
     } finally { Pop-Location }
