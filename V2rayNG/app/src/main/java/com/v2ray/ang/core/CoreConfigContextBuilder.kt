@@ -4,6 +4,7 @@ import android.content.Context
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.dto.CoreConfigContext
 import com.v2ray.ang.dto.entities.ProfileEntry
+import com.v2ray.ang.dto.entities.RulesetItem
 import com.v2ray.ang.enums.BalancerStrategyType
 import com.v2ray.ang.enums.CoreResolvedType
 import com.v2ray.ang.enums.EConfigType
@@ -43,11 +44,13 @@ object CoreConfigContextBuilder {
         }
 
         // Step 2: Resolve all non-builtin routing outbound tags.
-        val routingResolvedOutbounds = resolveRoutingOutbounds()
+        // One fresh snapshot per build, not a cache across sessions.
+        val routingRules = MmkvManager.decodeRoutingRulesets().orEmpty()
+        val routingResolvedOutbounds = resolveRoutingOutbounds(routingRules)
         val resolvedOutbounds = listOf(primaryResolvedOutbound) + routingResolvedOutbounds
         val fallbackResolvedOutbounds = resolveFallbackOutbounds(resolvedOutbounds)
-        val routingDomainRules = collectRoutingDomainRulesForDns()
-        val routingRegion = calculateRoutingRegionForDns()
+        val routingDomainRules = collectRoutingDomainRulesForDns(routingRules)
+        val routingRegion = calculateRoutingRegionForDns(routingRules)
 
         return CoreConfigContext(
             context = context,
@@ -55,6 +58,7 @@ object CoreConfigContextBuilder {
             routingRegion = routingRegion,
             resolvedOutbounds = resolvedOutbounds + fallbackResolvedOutbounds,
             routingDomainRules = routingDomainRules,
+            routingRules = routingRules,
         )
     }
 
@@ -100,8 +104,7 @@ object CoreConfigContextBuilder {
      *
      * Invalid or empty targets are skipped and handled by fallback logic later.
      */
-    private fun resolveRoutingOutbounds(): List<CoreConfigContext.ResolvedOutbound> {
-        val rulesetItems = MmkvManager.decodeRoutingRulesets() ?: return emptyList()
+    private fun resolveRoutingOutbounds(rulesetItems: List<RulesetItem>): List<CoreConfigContext.ResolvedOutbound> {
         val resolvedOutbounds = mutableListOf<CoreConfigContext.ResolvedOutbound>()
         val processedTags = mutableSetOf<String>()
 
@@ -146,11 +149,13 @@ object CoreConfigContextBuilder {
     private fun resolvePolicyGroupEntries(entry: ProfileEntry): List<ProfileEntry> {
         try {
             val serverList = MmkvManager.decodeAllServerList()
+            val subscriptionId = entry.profile.policyGroupSubscriptionId
+            val filter = entry.profile.policyGroupFilter
+            val regex = filter?.takeIf { it.isNotBlank() }?.let { runCatching { Regex(it) }.getOrNull() }
             return serverList
                 .asSequence()
                 .mapNotNull { id -> MmkvManager.decodeServerConfig(id)?.let { ProfileEntry(id, it) } }
                 .filter {
-                    val subscriptionId = entry.profile.policyGroupSubscriptionId
                     if (subscriptionId.isNullOrBlank()) {
                         true
                     } else {
@@ -158,15 +163,10 @@ object CoreConfigContextBuilder {
                     }
                 }
                 .filter {
-                    val filter = entry.profile.policyGroupFilter
                     if (filter.isNullOrBlank()) {
                         true
                     } else {
-                        try {
-                            Regex(filter).containsMatchIn(it.profile.remarks)
-                        } catch (_: Exception) {
-                            it.profile.remarks.contains(filter)
-                        }
+                        regex?.containsMatchIn(it.profile.remarks) ?: it.profile.remarks.contains(filter)
                     }
                 }
                 .filter { it.profile.server.isNotNullEmpty() }
