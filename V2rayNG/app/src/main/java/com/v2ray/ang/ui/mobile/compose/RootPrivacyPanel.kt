@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.MmkvManager
@@ -33,12 +35,12 @@ import com.v2ray.ang.root.RootPrivacyPolicy
 private object PrivacyRestart {
     private val handler = Handler(Looper.getMainLooper())
     private var pending: Runnable? = null
-    fun request(context: Context) {
+    fun request(context: Context, rootOnly: Boolean = true) {
         pending?.let { handler.removeCallbacks(it) }
         val app = context.applicationContext
         val task = Runnable {
             pending = null
-            if (SettingsManager.isRootMode()) LauncherManager.restartService(app)
+            if (!rootOnly || SettingsManager.isRootMode()) LauncherManager.restartService(app)
         }
         pending = task
         handler.postDelayed(task, 600L)
@@ -52,6 +54,7 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
     val rootMode = SettingsManager.isRootMode()
     var guard by remember { mutableStateOf(MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_EGRESS_GUARD, false)) }
     var dns by remember { mutableStateOf(MmkvManager.decodeSettingsBool(RootPrivacyPolicy.PREF_SECURE_DNS, false)) }
+    var preconnect by remember { mutableStateOf(MmkvManager.decodeSettingsBool(AppConfig.PREF_SAFE_PRECONNECT, true)) }
     fun apply() {
         if (rootMode) PrivacyRestart.request(context)
     }
@@ -79,6 +82,15 @@ internal fun RootPrivacyPanel(onDismiss: () -> Unit) {
                         dns = it
                         MmkvManager.encodeSettings(RootPrivacyPolicy.PREF_SECURE_DNS, it)
                         apply()
+                    })
+                SettingsSwitchItem(title = stringResource(R.string.local_privacy_preconnect),
+                    summary = stringResource(if (BuildConfig.LOCAL_SAFE_PRECONNECT)
+                        R.string.local_privacy_preconnect_help else R.string.local_privacy_preconnect_unavailable),
+                    checked = BuildConfig.LOCAL_SAFE_PRECONNECT && preconnect,
+                    enabled = BuildConfig.LOCAL_SAFE_PRECONNECT, onCheckedChange = {
+                        preconnect = it
+                        MmkvManager.encodeSettings(AppConfig.PREF_SAFE_PRECONNECT, it)
+                        PrivacyRestart.request(context, rootOnly = false)
                     })
                 }
                 }
