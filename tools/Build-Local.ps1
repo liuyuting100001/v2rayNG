@@ -96,7 +96,37 @@ try {
         Write-Host "Release verified: $identity"
     }
 
-    Get-ReleaseAsset '2dust/AndroidLibXrayLite' $tag 'libv2ray.aar' "$libs\libv2ray.aar"
+    # Keep the original verified release separate from the locally patched AAR.
+    # Normal builds reuse the existing cache or fall back to stock if native tooling is absent.
+    # V2NG_PRECONNECT_BUILD=1 requires the patched core; =0 selects stock explicitly.
+    $stockAar = Join-Path $cache 'stock-libv2ray.aar'
+    $oldAar = Join-Path $libs 'libv2ray.aar'
+    if (!(Test-Path $stockAar) -and (Test-Path $oldAar) -and (Test-Path "$oldAar.release-cache.json")) {
+        Copy-Item -LiteralPath $oldAar -Destination $stockAar
+        Copy-Item -LiteralPath "$oldAar.release-cache.json" -Destination "$stockAar.release-cache.json"
+    }
+    Get-ReleaseAsset '2dust/AndroidLibXrayLite' $tag 'libv2ray.aar' $stockAar
+    $selectedAar = $stockAar
+    $preconnect = 'false'
+    if ($env:V2NG_PRECONNECT_BUILD -ne '0') {
+        try {
+            $selectedAar = & (Join-Path $PSScriptRoot 'Build-PreconnectCore.ps1') -Root $root -Cache $cache -Sdk $sdk -StockAar $stockAar
+            if ($selectedAar -isnot [string] -or !(Test-Path -LiteralPath $selectedAar -PathType Leaf)) {
+                throw 'Patched AAR was not produced.'
+            }
+            $preconnect = 'true'
+            Write-Host 'Fast connection: patched native core selected' -ForegroundColor Green
+        } catch {
+            if ($env:V2NG_PRECONNECT_BUILD -eq '1') { throw }
+            $selectedAar = $stockAar
+            Write-Host ("Fast connection unavailable; using stock core: " + $_.Exception.Message) -ForegroundColor Yellow
+        }
+    }
+    $aarTemp = "$oldAar.partial"
+    Copy-Item -LiteralPath $selectedAar -Destination $aarTemp -Force
+    Publish-IfChanged $aarTemp $oldAar
+    # The legacy metadata belongs to the old location and must not attest to a patched AAR.
+    Remove-Item -LiteralPath "$oldAar.release-cache.json" -Force -ErrorAction SilentlyContinue
     $apk = Join-Path $cache 'upstream-2.4.4-arm64.apk'
     $apkMeta = Read-Metadata "$apk.release-cache.json"
     if ($apkMeta -and $apkMeta.identity -like '2dust/v2rayNG/v2.4.4/*') {
@@ -160,8 +190,8 @@ try {
     # Use the job's native LASTEXITCODE, not Start-Process/Refresh/ExitCode.
     # The log is independent from the console and never contains spinner frames.
     Set-Content -LiteralPath $gradleLog -Value '' -Encoding UTF8
-    $job = Start-Job -ArgumentList (Get-Location).Path,$gradleLog -ScriptBlock {
-        param($project,$output)
+    $job = Start-Job -ArgumentList (Get-Location).Path,$gradleLog,$preconnect -ScriptBlock {
+        param($project,$output,$preconnect)
         Set-Location -LiteralPath $project -ErrorAction Stop
         $ErrorActionPreference = 'Continue'
         $global:LASTEXITCODE = $null
@@ -169,7 +199,7 @@ try {
         $writer = New-Object IO.StreamWriter($output, $true, (New-Object Text.UTF8Encoding($false)))
         $writer.AutoFlush = $true
         try {
-            & .\gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=plain --stacktrace -PABI_FILTERS=arm64-v8a 2>&1 |
+            & .\gradlew.bat :app:licenseFdroidReleaseReport :app:testFdroidDebugUnitTest :app:assembleFdroidRelease --build-cache --console=plain --stacktrace -PABI_FILTERS=arm64-v8a "-PLOCAL_SAFE_PRECONNECT=$preconnect" 2>&1 |
                 ForEach-Object { $writer.WriteLine($_.ToString()) }
             $code = $LASTEXITCODE
         } finally { $writer.Dispose() }
