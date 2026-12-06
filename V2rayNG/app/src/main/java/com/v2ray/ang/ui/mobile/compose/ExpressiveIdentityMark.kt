@@ -8,7 +8,6 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,15 +40,13 @@ internal fun ExpressiveIdentityMark(
     content: @Composable (Color) -> Unit,
 ) {
     val index = Math.floorMod(tone, identityColors.size)
-    val shape = remember(index) {
-        when (index % 6) {
-            0 -> MaterialShapes.Cookie4Sided.toShape()
-            1 -> MaterialShapes.Clover4Leaf.toShape()
-            2 -> MaterialShapes.Cookie6Sided.toShape()
-            3 -> MaterialShapes.Arch.toShape()
-            4 -> MaterialShapes.Square.toShape()
-            else -> MaterialShapes.Circle.toShape()
-        }
+    val shape = when (index % 6) {
+        0 -> MaterialShapes.Cookie4Sided.toShape()
+        1 -> MaterialShapes.Clover4Leaf.toShape()
+        2 -> MaterialShapes.Cookie6Sided.toShape()
+        3 -> MaterialShapes.Arch.toShape()
+        4 -> MaterialShapes.Square.toShape()
+        else -> MaterialShapes.Circle.toShape()
     }
     val background = if (enabled) identityColors[index] else MaterialTheme.colorScheme.surfaceContainerHigh
     val ink = if (enabled) identityInk else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
