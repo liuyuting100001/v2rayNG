@@ -48,7 +48,11 @@ data class V2rayConfig(
             var accounts: List<SocksAccountBean>? = null,
             var name: String? = null,
 
-            var mtu: Int? = null
+            var mtu: Int? = null,
+            // Optional tunnel/dokodemo-door inbound fields; omitted for existing protocols.
+            var address: String? = null,
+            var port: Int? = null,
+            var network: String? = null
         ) {
             data class SocksAccountBean(
                 var user: String = "",
