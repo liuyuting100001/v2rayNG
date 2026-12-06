@@ -97,7 +97,7 @@ try {
     }
 
     # Keep the original verified release separate from the locally patched AAR.
-    # Default builds require the patched core. Only an explicit =0 selects stock.
+    # Retire experimental preconnect: every normal build uses the verified upstream core.
     $stockAar = Join-Path $cache 'stock-libv2ray.aar'
     $oldAar = Join-Path $libs 'libv2ray.aar'
     if (!(Test-Path $stockAar) -and (Test-Path $oldAar) -and (Test-Path "$oldAar.release-cache.json")) {
@@ -107,14 +107,7 @@ try {
     Get-ReleaseAsset '2dust/AndroidLibXrayLite' $tag 'libv2ray.aar' $stockAar
     $selectedAar = $stockAar
     $preconnect = 'false'
-    if ($env:V2NG_PRECONNECT_BUILD -ne '0') {
-        $selectedAar = & (Join-Path $PSScriptRoot 'Build-PreconnectCore.ps1') -Root $root -Cache $cache -Sdk $sdk -StockAar $stockAar
-        if ($selectedAar -isnot [string] -or !(Test-Path -LiteralPath $selectedAar -PathType Leaf)) {
-            throw 'Patched AAR was not produced. No replacement APK will be published.'
-        }
-        $preconnect = 'true'
-        Write-Host 'Fast connection: patched native core selected' -ForegroundColor Green
-    }
+    Write-Host 'Using verified upstream Xray core (no speculative preconnect)'
     $aarTemp = "$oldAar.partial"
     Copy-Item -LiteralPath $selectedAar -Destination $aarTemp -Force
     Publish-IfChanged $aarTemp $oldAar
@@ -328,7 +321,7 @@ try {
             if (!$entry -or $entry.Length -le 0) { throw "APK native library missing: $name" }
         }
     } finally { $apkZip.Dispose() }
-    Write-Host "Fast connection core packaged: $preconnect"
+    Write-Host 'Xray core: verified upstream release'
     # Preserve the previous successful APK until the new one has passed verification.
     $publishTemp = "$out.partial"
     Copy-Item -LiteralPath $stagedApk -Destination $publishTemp -Force
