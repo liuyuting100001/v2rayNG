@@ -1,6 +1,5 @@
 package com.v2ray.ang.ui.mobile.main.component
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
@@ -43,8 +42,7 @@ fun MainBottomBar(
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
@@ -55,7 +53,7 @@ fun MainBottomBar(
                 onClick = { if (testResult != null) showDetails = true else onAction(MainAction.TestCurrentServer) },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surface
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.Center) {
                     Text(title, style = MaterialTheme.typography.titleMedium,
