@@ -135,9 +135,24 @@ object RootProxyManager {
 
     private fun teardown(context: Context, keepPrivacy: Boolean = false, fastCheck: Boolean = false): Boolean {
         val script = buildTeardown(context, keepPrivacy, fastCheck)
-        if (RootShell.runScript(context, "teardown_rules.sh", script, timeoutSeconds = 12).success) return true
+        if (RootShell.runScript(context, "teardown_rules.sh", script, timeoutSeconds = 25).success) return true
         LogUtil.w(AppConfig.TAG, "RootProxyManager: cleanup incomplete; retrying exact owned rules without restore batching")
-        return RootShell.runScript(context, "teardown_rules.sh", buildTeardown(context, keepPrivacy, fastCheck = false, allowBatch = false), timeoutSeconds = 12).success
+        return RootShell.runScript(context, "teardown_rules.sh", buildTeardown(context, keepPrivacy, fastCheck = false, allowBatch = false), timeoutSeconds = 45).success
+    }
+
+    private var carrierState = RootCarrierScope.Snapshot(emptyList(), emptyList())
+    private var carrierRefreshPending = false
+
+    /** Reconcile only the carrier exceptions in an already installed device Root session. */
+    @Synchronized
+    fun refreshCarrierNetworks(context: Context) {
+        val current = RootPrivacyPolicy.rootCarrierSnapshot(context) ?: return
+        if (current == carrierState && !carrierRefreshPending) return
+        val result = RootShell.runScript(context, "refresh_carrier.sh",
+            RootCarrierScope.reconcile(carrierState, current), timeoutSeconds = 20)
+        carrierRefreshPending = !result.success
+        carrierState = if (result.success) current else carrierState.union(current)
+        if (!result.success) LogUtil.w(AppConfig.TAG, "RootProxyManager: carrier refresh incomplete")
     }
 
     // --------------------------------------------------------------- TUN2SOCKS
@@ -194,6 +209,8 @@ object RootProxyManager {
         }
 
         val carrierInterfaces = if (captureDeviceTraffic) RootPrivacyPolicy.carrierInterfaces(context) else emptyList()
+        carrierState = RootCarrierScope.Snapshot(carrierInterfaces, emptyList())
+        carrierRefreshPending = false
 
         return buildString {
             appendLine("set -e")

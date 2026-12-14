@@ -67,7 +67,7 @@ owned_batch=""
 flush_owned_batch() {
     [ -n "${'$'}owned_batch" ] || return 0
     printf '*%s%s\nCOMMIT\n' "${'$'}batch_table" "${'$'}owned_batch" |
-        timeout -s TERM -k 1 3 "${'$'}{batch_fw}-restore" --noflush -w 1 || exit 1
+        timeout -s TERM -k 1 3 "${'$'}{batch_fw}-restore" --noflush -w 1 || { echo "ROOT_CLEANUP: restore failed"; cleanup_failed=1; }
     owned_batch=""
 }
 read_owned_table() {
@@ -77,7 +77,7 @@ read_owned_table() {
     snapshot=${'$'}(timeout -s TERM -k 1 3 "${'$'}1" -w 1 -t "${'$'}2" -S 2>&1); rc=${'$'}?
     if [ "${'$'}rc" -ne 0 ]; then
         if [ "${'$'}1" = ip6tables ] && [ "${'$'}2" = nat ] && echo "${'$'}snapshot" | grep -qi "Table does not exist"; then snapshot=""; return 0; fi
-        echo "ROOT_CLEANUP: cannot read ${'$'}1 ${'$'}2"; exit 1
+        echo "ROOT_CLEANUP: cannot read ${'$'}1 ${'$'}2"; cleanup_failed=1; snapshot=""; return 0
     fi
 }
 remove_owned_chain() {

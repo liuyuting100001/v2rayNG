@@ -9,7 +9,7 @@ import com.v2ray.ang.AppConfig
  * Root-only policy. Uses the Android network's declared capabilities, never a blanket
  * UID 1000/1001 exception or an assumed rmnet interface number.
  * A network snapshot cannot identify restricted networks hidden from this process.
- * Reconnect after a carrier network changes; this is not a persistent boot lockdown.
+ * Carrier exceptions are reconciled while a device Root session is running.
  */
 internal object RootPrivacyPolicy {
     // New opt-in: never silently re-enable the incompatible legacy kill switch.
@@ -32,14 +32,19 @@ internal object RootPrivacyPolicy {
         }.map { it.uid }.distinct().sorted()
     }
 
+    /** Null is an unavailable snapshot, not evidence that a carrier network disappeared. */
+    fun rootCarrierSnapshot(context: Context): RootCarrierScope.Snapshot? {
+        val root = RootShell.runScript(context, "privacy_carrier_networks.sh",
+            "dumpsys connectivity | grep '^[[:space:]]*NetworkAgentInfo{network{'", timeoutSeconds = 6)
+        val agents = root.output.lineSequence().filter { it.trimStart().startsWith("NetworkAgentInfo{network{") }.toList()
+        return if (root.success && agents.isNotEmpty()) RootCarrierScope.parse(agents) else null
+    }
+
     @Suppress("DEPRECATION")
     fun carrierInterfaces(context: Context): List<String> {
         // Restricted IMS/EIMS networks may be invisible to a non-privileged app.
         // Root reads only current NetworkAgentInfo lines; no raw dump is retained or uploaded.
-        val root = RootShell.runScript(context, "privacy_carrier_networks.sh",
-            "dumpsys connectivity | grep '^[[:space:]]*NetworkAgentInfo{network{'")
-        val agents = root.output.lineSequence().filter { it.trimStart().startsWith("NetworkAgentInfo{network{") }.toList()
-        if (root.success && agents.isNotEmpty()) return parseCarrierInterfaces(agents)
+        rootCarrierSnapshot(context)?.let { return it.interfaces }
 
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return emptyList()
         val networkScopes = manager.allNetworks.mapNotNull { network ->

@@ -153,6 +153,9 @@ class RootProxyManagerTest {
         assertTrue(script.contains("--noflush -w 1"))
         assertTrue(script.contains("timeout -s TERM -k 1 3"))
         assertTrue(script.contains("ROOT_STAGE: cleanup"))
+        assertTrue(script.contains("ROOT_CLEANUP: restore failed"))
+        assertTrue(script.contains("cleanup_failed=1; snapshot=\"\"; return 0"))
+        assertFalse(script.contains("exit 1"))
         assertFalse(script.contains("-F OUTPUT"))
     }
 

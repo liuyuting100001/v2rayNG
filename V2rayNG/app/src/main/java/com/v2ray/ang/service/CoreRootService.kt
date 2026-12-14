@@ -20,6 +20,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.lang.ref.SoftReference
@@ -41,6 +43,7 @@ class CoreRootService : Service(), ServiceControl {
 
     private var setupJob: Job? = null
     private var shutdownJob: Job? = null
+    private var carrierJob: Job? = null
     private var cleaned = false
     private var destroyed = false
     private var restartRequested = false
@@ -97,6 +100,17 @@ class CoreRootService : Service(), ServiceControl {
                 stopService()
                 return@launch
             }
+            carrierJob = sessionScope.launch(Dispatchers.IO) {
+                while (isActive) {
+                    try {
+                        RootProxyManager.refreshCarrierNetworks(this@CoreRootService)
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        LogUtil.w(AppConfig.TAG, "StartCore-Root: carrier refresh failed", e)
+                    }
+                    delay(5000)
+                }
+            }
             CoreServiceManager.rootRoutingInstalled(this@CoreRootService)
             withContext(Dispatchers.IO) {
                 RootShell.recordTiming(this@CoreRootService, "root-start-total", SystemClock.elapsedRealtime() - started, 0)
@@ -113,6 +127,8 @@ class CoreRootService : Service(), ServiceControl {
         shutdownJob = sessionScope.launch {
             setupJob?.cancelAndJoin()
             setupJob = null
+            carrierJob?.cancelAndJoin()
+            carrierJob = null
             withContext(Dispatchers.IO) {
                 RootShell.recordTiming(this@CoreRootService, "root-stop-wait-setup", SystemClock.elapsedRealtime() - stopStarted, 0)
             }
